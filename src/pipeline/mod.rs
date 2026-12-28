@@ -24,7 +24,8 @@ use crate::container::pe::PeParser;
 use crate::extraction::{BasicExtractor, StringExtractor};
 use crate::output::{OutputMetadata, format_output};
 use crate::types::{
-    BinaryFormat, ContainerInfo, FoundString, SectionInfo, SectionType, StringContext, StringyError,
+    BinaryFormat, ContainerInfo, FoundString, SectionInfo, SectionType, StringContext,
+    StringyError, Tag,
 };
 use goblin::Object;
 
@@ -319,8 +320,14 @@ fn classify_strings(strings: &mut [FoundString], container_info: &ContainerInfo)
 
         match classify_result {
             Ok(tags) => {
+                // A dotted file version such as "1.0.0.0" parses as an IPv4
+                // address, so a bare dotted quad in version info is not tagged
+                // IPv4. The Version tag is on every version-info field, so
+                // this also hides a real address that is the whole value of,
+                // say, Comments; one with a port is unambiguous and is kept.
+                let is_bare_version = s.tags.contains(&Tag::Version) && !s.text.contains(':');
                 for tag in tags {
-                    if !s.tags.contains(&tag) {
+                    if !s.tags.contains(&tag) && !(is_bare_version && tag == Tag::IPv4) {
                         s.tags.push(tag);
                     }
                 }
@@ -431,103 +438,4 @@ fn emit_output(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn warning_format_both_zero_returns_none() {
-        assert!(format_processing_warnings(0, 0).is_none());
-    }
-
-    #[test]
-    fn warning_format_demangle_only() {
-        let msg = format_processing_warnings(3, 0).expect("must produce warning");
-        assert!(msg.starts_with("Warning:"));
-        assert!(msg.contains("3 symbol(s) could not be demangled"));
-        assert!(!msg.contains("classification"));
-    }
-
-    #[test]
-    fn warning_format_classify_only() {
-        let msg = format_processing_warnings(0, 7).expect("must produce warning");
-        assert!(msg.starts_with("Warning:"));
-        assert!(msg.contains("7 string(s) failed semantic classification"));
-        assert!(!msg.contains("demangled"));
-    }
-
-    #[test]
-    fn warning_format_both_nonzero() {
-        let msg = format_processing_warnings(2, 5).expect("must produce warning");
-        assert!(msg.starts_with("Warning:"));
-        assert!(msg.contains("2 symbol(s) could not be demangled"));
-        assert!(msg.contains("5 string(s) failed semantic classification"));
-    }
-
-    #[test]
-    fn load_file_happy_path() {
-        use std::io::Write;
-        let mut tmp = tempfile::NamedTempFile::new().expect("create temp file");
-        tmp.write_all(b"hello world").expect("write bytes");
-        tmp.flush().expect("flush");
-
-        let data = load_file(tmp.path()).expect("load_file must succeed");
-        let bytes: &[u8] = &data;
-        assert!(!bytes.is_empty(), "loaded data must be non-empty");
-        assert_eq!(bytes, b"hello world");
-    }
-
-    #[test]
-    fn load_file_empty_file_returns_empty_buffer() {
-        let tmp = tempfile::NamedTempFile::new().expect("create temp file");
-        // File exists but has zero bytes written
-
-        let data = load_file(tmp.path()).expect("load_file must succeed for empty file");
-        let bytes: &[u8] = &data;
-        assert!(bytes.is_empty(), "empty file must produce empty buffer");
-    }
-
-    #[test]
-    fn load_file_missing_file_returns_io_error() {
-        let tmp = tempfile::NamedTempFile::new().expect("create temp file");
-        let path = tmp.path().to_path_buf();
-        drop(tmp); // delete the file
-
-        let result = load_file(&path);
-        assert!(result.is_err(), "missing file must return an error");
-        let err = result.unwrap_err();
-        assert!(
-            matches!(err, StringyError::IoError(_)),
-            "error must be IoError, got: {err:?}"
-        );
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn load_file_permission_denied_returns_io_error() {
-        use std::io::Write;
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut tmp = tempfile::NamedTempFile::new().expect("create temp file");
-        tmp.write_all(b"secret content").expect("write bytes");
-        tmp.flush().expect("flush");
-
-        let path = tmp.path().to_path_buf();
-
-        // Remove all permissions to trigger a permission-denied error.
-        let no_perms = std::fs::Permissions::from_mode(0o000);
-        std::fs::set_permissions(&path, no_perms).expect("set permissions");
-
-        let result = load_file(&path);
-
-        // Restore permissions before assertions so cleanup always succeeds.
-        let restored = std::fs::Permissions::from_mode(0o644);
-        std::fs::set_permissions(&path, restored).expect("restore permissions");
-
-        assert!(result.is_err(), "permission-denied must return an error");
-        let err = result.unwrap_err();
-        assert!(
-            matches!(err, StringyError::IoError(_)),
-            "error must be IoError, got: {err:?}"
-        );
-    }
-}
+mod tests;

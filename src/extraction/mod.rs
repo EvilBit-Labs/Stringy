@@ -24,6 +24,11 @@
 //! - `extract_resources()`: Returns resource metadata (Phase 1)
 //! - `extract_resource_strings()`: Returns actual strings from resources (Phase 2)
 //!
+//! `BasicExtractor` calls `extract_resource_strings()` for PE binaries, so these
+//! strings reach the pipeline tagged `Resource`, plus `Version` (version info)
+//! or `Manifest` (manifests). Blank values and values shorter than the
+//! configured minimum length are dropped there.
+//!
 //! ## ASCII String Extraction
 //!
 //! The ASCII extraction module provides foundational encoding extraction for Stringy.
