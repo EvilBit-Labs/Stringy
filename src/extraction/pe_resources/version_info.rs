@@ -6,6 +6,8 @@
 use crate::types::{Encoding, FoundString, StringSource, Tag};
 use pelite::PeFile;
 
+use super::within_resource_budget;
+
 /// Extract strings from VERSIONINFO resources
 ///
 /// Uses pelite's high-level `version_info()` API to extract all StringFileInfo
@@ -35,12 +37,17 @@ pub fn extract_version_info_strings(data: &[u8]) -> Vec<FoundString> {
     };
 
     let mut strings = Vec::new();
+    let mut decoded_bytes = 0;
+    let mut is_within_budget = true;
 
     // Get all translations (languages)
     let translations = version_info.translation();
 
     // Iterate through each language variant
     for translation in translations {
+        if !is_within_budget {
+            break;
+        }
         // Extract all string key-value pairs for this language
         // Note: We intentionally do not include the key name (e.g., "CompanyName") in the
         // extracted string text to maintain consistency with other extractors and avoid
@@ -49,7 +56,13 @@ pub fn extract_version_info_strings(data: &[u8]) -> Vec<FoundString> {
         // "the actual string value" to "key: value pair", which could break downstream
         // consumers expecting just the value.
         version_info.strings(*translation, |_key, value| {
-            let text = value.to_string();
+            // Fixed-width fields are NUL padded and pelite strips one NUL only.
+            let text = value.trim_end_matches('\0').to_string();
+            is_within_budget =
+                is_within_budget && within_resource_budget(&mut decoded_bytes, text.len());
+            if !is_within_budget {
+                return;
+            }
             // Source encoding is UTF-16LE: 2 bytes per code unit
             let length = (text.encode_utf16().count() * 2) as u32;
             let found_string = FoundString::new(

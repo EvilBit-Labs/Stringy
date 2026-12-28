@@ -321,10 +321,13 @@ fn classify_strings(strings: &mut [FoundString], container_info: &ContainerInfo)
         match classify_result {
             Ok(tags) => {
                 // A dotted file version such as "1.0.0.0" parses as an IPv4
-                // address; a version-info row is never a network indicator.
-                let is_version = s.tags.contains(&Tag::Version);
+                // address, so a bare dotted quad in version info is not tagged
+                // IPv4. The Version tag is on every version-info field, so
+                // this also hides a real address that is the whole value of,
+                // say, Comments; one with a port is unambiguous and is kept.
+                let is_bare_version = s.tags.contains(&Tag::Version) && !s.text.contains(':');
                 for tag in tags {
-                    if !s.tags.contains(&tag) && !(is_version && tag == Tag::IPv4) {
+                    if !s.tags.contains(&tag) && !(is_bare_version && tag == Tag::IPv4) {
                         s.tags.push(tag);
                     }
                 }

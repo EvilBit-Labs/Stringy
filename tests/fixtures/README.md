@@ -84,6 +84,7 @@ The basic `test_binary_pe.exe` compiled from `test_binary.c` won't have VERSIONI
 - Detection and enumeration of PE resources using the `pelite` library
 - Identification of VERSIONINFO resources (RT_VERSION, type 16)
 - Identification of STRINGTABLE resources (RT_STRING, type 6)
+- Identification of MANIFEST resources (RT_MANIFEST, type 24)
 - Proper metadata extraction (resource type, language, size)
 - Integration with the PE parser's dual-parser strategy (goblin for structure, pelite for resources)
 
@@ -101,7 +102,7 @@ This creates a PE binary with:
 - **STRINGTABLE resources** (RT_STRING, type 6): Contains localized string entries organized by language and block ID. These are commonly used for UI strings in Windows applications.
 - **MANIFEST resource** (RT_MANIFEST, type 24): A short application manifest embedded inline in the `.rc` file, with the assembly name `Stringy.Test.Manifest`.
 
-The VERSIONINFO block also has one deliberately empty value (`Comments`), which must never reach output.
+The VERSIONINFO block also has three deliberately blank values (empty, whitespace only, and all NULs), which must never reach output, and one NUL-padded value (`SpecialBuild`) whose padding must be trimmed.
 
 **What the test verifies:** The `test_pe_resource_extraction_with_resources` integration test verifies that:
 
@@ -111,7 +112,7 @@ The VERSIONINFO block also has one deliberately empty value (`Comments`), which 
 4. Resource metadata (type, language, size) is properly extracted
 5. The `ContainerInfo.resources` field is populated with `Some(Vec<ResourceMetadata>)` when resources are found
 
-The strings themselves are covered end to end by `tests/integration_pe_resources.rs`, which runs the CLI against this fixture and checks the `version`, `resource`, and `manifest` tags, their score boosts, and that blank values are dropped.
+The strings themselves are covered end to end by `tests/integration_pe_resources.rs`, which runs the CLI against this fixture and checks the `version`, `resource`, and `manifest` tags, their score boosts, that blank values are dropped and NUL padding is trimmed, and that a corrupted version resource does not abort the run.
 
 ### Alternative: Using Open Source Binaries
 

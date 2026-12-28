@@ -18,3 +18,24 @@ fn get_fixture_path(name: &str) -> std::path::PathBuf {
         .join("fixtures")
         .join(name)
 }
+
+#[test]
+fn resource_budget_holds_until_the_cap_is_exceeded() {
+    let mut total = 0;
+
+    assert!(within_resource_budget(
+        &mut total,
+        MAX_RESOURCE_BYTES_PER_KIND
+    ));
+    assert!(!within_resource_budget(&mut total, 1));
+    assert!(!within_resource_budget(&mut total, usize::MAX));
+}
+
+#[test]
+fn panicking_resource_parser_yields_no_strings() {
+    fn panics(_data: &[u8]) -> Vec<FoundString> {
+        panic!("simulated parser bug")
+    }
+
+    assert!(parse_guarded("TEST", panics, &[]).is_empty());
+}

@@ -22,7 +22,13 @@ BEGIN
             VALUE "OriginalFilename", "test_binary_with_resources.exe\0"
             VALUE "ProductName", "Stringy Test Binary\0"
             VALUE "ProductVersion", "1.0.0.0\0"
-            VALUE "Comments", "\0"  // deliberately empty: blank values must not reach output
+            // Blank values must not reach output: one empty, one whitespace
+            // only, one all NULs. "SpecialBuild" is NUL padded like a
+            // fixed-width field; its padding must be trimmed.
+            VALUE "Comments", "\0"
+            VALUE "LegalTrademarks", "   \0"
+            VALUE "PrivateBuild", "\0\0\0\0"
+            VALUE "SpecialBuild", "Padded Build\0\0\0\0"
         END
     END
     BLOCK "VarFileInfo"

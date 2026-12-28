@@ -113,3 +113,24 @@ fn version_row_is_not_tagged_ipv4_but_plain_row_is() {
     assert!(!strings[0].tags.contains(&Tag::IPv4));
     assert!(strings[1].tags.contains(&Tag::IPv4));
 }
+
+#[test]
+fn version_row_with_a_port_is_still_tagged_ipv4() {
+    use crate::types::{Encoding, StringSource};
+
+    let mut strings = vec![
+        FoundString::new(
+            "185.220.101.45:443".to_string(),
+            Encoding::Utf8,
+            0,
+            18,
+            StringSource::ResourceString,
+        )
+        .with_tags(vec![Tag::Version, Tag::Resource]),
+    ];
+    let container = ContainerInfo::new(BinaryFormat::Pe, vec![], vec![], vec![], None);
+
+    classify_strings(&mut strings, &container);
+
+    assert!(strings[0].tags.contains(&Tag::IPv4));
+}

@@ -78,16 +78,18 @@ fn collect_all_strings(
     }
 
     // PE resource strings come from parsed structures, not byte scanning, so
-    // they are not subject to the encoding or noise filters. They go last: a
-    // deduplicated row takes its offset from the first occurrence, so a
-    // byte-scanned copy with a real offset wins over the resource copy at 0.
-    // Blank values (e.g. an empty VERSIONINFO field) are dropped because an
-    // empty string is not a valid YARA string literal.
+    // they skip the enabled-encodings and noise filters; the configured
+    // minimum length still applies (in bytes of text, as the pipeline's
+    // --min-len filter counts it). They go last: dedup keys on (text,
+    // encoding) and a merged row takes its offset from the first occurrence,
+    // so when a byte-scanned copy shares the key its real offset wins over the
+    // resource copy's 0. Blank (empty or whitespace-only) values carry no
+    // signal, and an empty string is not a valid YARA string literal.
     if container_info.format == BinaryFormat::Pe {
         all_strings.extend(
             extract_resource_strings(data)
                 .into_iter()
-                .filter(|s| !s.text.trim().is_empty()),
+                .filter(|s| !s.text.trim().is_empty() && s.text.len() >= config.min_length),
         );
     }
 

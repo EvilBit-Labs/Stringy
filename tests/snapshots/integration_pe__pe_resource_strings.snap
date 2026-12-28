@@ -3,7 +3,7 @@ source: tests/integration_pe.rs
 expression: output
 ---
 === VERSION INFO STRINGS ===
-Total: 9
+Total: 12
 
 Version String 1: Stringy Test
 Version String 2: Test binary with resources for stringy
@@ -14,6 +14,9 @@ Version String 6: test_binary_with_resources.exe
 Version String 7: Stringy Test Binary
 Version String 8: 1.0.0.0
 Version String 9: 
+Version String 10:    
+Version String 11: 
+Version String 12: Padded Build
 
 === STRING TABLE STRINGS ===
 Total: 5

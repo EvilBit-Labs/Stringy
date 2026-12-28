@@ -235,6 +235,7 @@ fn test_pe_resource_extraction_with_resources() {
             // The test_binary_with_resources.exe should have:
             // - At least 1 VERSIONINFO resource (RT_VERSION)
             // - At least 1 STRINGTABLE resource (RT_STRING)
+            // - Exactly 1 MANIFEST resource (RT_MANIFEST)
             let has_version_info = resources
                 .iter()
                 .any(|r| matches!(r.resource_type, stringy::types::ResourceType::VersionInfo));
