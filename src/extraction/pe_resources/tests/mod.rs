@@ -22,13 +22,22 @@ fn get_fixture_path(name: &str) -> std::path::PathBuf {
 #[test]
 fn resource_budget_holds_until_the_cap_is_exceeded() {
     let mut total = 0;
+    let largest_single_entry = MAX_RESOURCE_BYTES_PER_KIND - RESOURCE_ENTRY_COST;
 
-    assert!(within_resource_budget(
-        &mut total,
-        MAX_RESOURCE_BYTES_PER_KIND
-    ));
-    assert!(!within_resource_budget(&mut total, 1));
+    assert!(within_resource_budget(&mut total, largest_single_entry));
+    assert!(!within_resource_budget(&mut total, 0));
     assert!(!within_resource_budget(&mut total, usize::MAX));
+}
+
+#[test]
+fn resource_budget_bounds_the_number_of_empty_entries() {
+    let mut total = 0;
+
+    let accepted = (0..1_000_000)
+        .take_while(|_| within_resource_budget(&mut total, 0))
+        .count();
+
+    assert_eq!(accepted, MAX_RESOURCE_BYTES_PER_KIND / RESOURCE_ENTRY_COST);
 }
 
 #[test]

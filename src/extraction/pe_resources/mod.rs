@@ -215,24 +215,16 @@ fn enumerate_resources(resources: &pelite::resources::Resources) -> Result<Vec<R
 ///
 /// Combined vector of FoundString entries from all resource types
 pub fn extract_resource_strings(data: &[u8]) -> Vec<FoundString> {
-    // Silence the default panic hook while the guarded parsers run, as
-    // `classify_strings` does; the warning below replaces the panic message.
-    let prev_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| {}));
-
-    let all_strings = [
-        (
-            "VERSIONINFO",
-            extract_version_info_strings as ResourceParser,
-        ),
-        ("STRINGTABLE", extract_string_table_strings),
-        ("MANIFEST", extract_manifest_strings),
-    ]
-    .into_iter()
-    .flat_map(|(kind, parser)| parse_guarded(kind, parser, data))
-    .collect();
-
-    std::panic::set_hook(prev_hook);
+    // No panic-hook swap here: the hook is process-global, so swapping it per
+    // call races with other threads. A parser panic prints the default panic
+    // message followed by the warning from `parse_guarded`.
+    let mut all_strings = parse_guarded("VERSIONINFO", extract_version_info_strings, data);
+    all_strings.extend(parse_guarded(
+        "STRINGTABLE",
+        extract_string_table_strings,
+        data,
+    ));
+    all_strings.extend(parse_guarded("MANIFEST", extract_manifest_strings, data));
     all_strings
 }
 
@@ -244,10 +236,18 @@ type ResourceParser = fn(&[u8]) -> Vec<FoundString>;
 /// memory.
 const MAX_RESOURCE_BYTES_PER_KIND: usize = 16 * 1024 * 1024;
 
-/// Adds `bytes` to the running `total` and reports whether the per-kind cap
-/// still holds. Parsers stop reading further entries once it returns false.
+/// Flat charge per resource entry, on top of its size. Without it a directory
+/// of empty or one-byte entries would never reach the byte cap while still
+/// producing a row each; with it a kind reads at most 16,384 entries.
+const RESOURCE_ENTRY_COST: usize = 1024;
+
+/// Charges one entry of `bytes` to the running `total` and reports whether the
+/// per-kind cap still holds. Parsers stop reading further entries once it
+/// returns false.
 pub(super) fn within_resource_budget(total: &mut usize, bytes: usize) -> bool {
-    *total = total.saturating_add(bytes);
+    *total = total
+        .saturating_add(bytes)
+        .saturating_add(RESOURCE_ENTRY_COST);
     *total <= MAX_RESOURCE_BYTES_PER_KIND
 }
 
