@@ -130,3 +130,39 @@ fn version_number_is_not_reported_as_ipv4() {
     assert_eq!(dotted.len(), 1);
     assert!(!has_tag(dotted[0], "ipv4"));
 }
+
+#[test]
+fn only_tags_manifest_returns_the_whole_manifest() {
+    // Untagged line fragments of the same manifest also appear from the ASCII
+    // scan of .rsrc, so every assertion here goes through the Manifest tag.
+    let rows = json_rows(RESOURCES_PE, &["--only-tags", "manifest"]);
+
+    assert_eq!(rows.len(), 1);
+    assert!(text(&rows[0]).contains("Stringy.Test.Manifest"));
+    assert!(has_tag(&rows[0], "manifest"));
+    assert!(has_tag(&rows[0], "resource"));
+}
+
+#[test]
+fn manifest_row_is_also_a_resource_row() {
+    let rows = json_rows(RESOURCES_PE, &["--only-tags", "resource"]);
+
+    assert_eq!(
+        rows.iter().filter(|row| has_tag(row, "manifest")).count(),
+        1
+    );
+}
+
+#[test]
+fn blank_resource_values_do_not_reach_output() {
+    // The fixture's VERSIONINFO has an empty "Comments" value.
+    let rows = json_rows(RESOURCES_PE, &[]);
+    let yara = stringy()
+        .args([RESOURCES_PE, "--yara"])
+        .output()
+        .expect("stringy should run");
+
+    assert!(rows.iter().all(|row| !text(row).trim().is_empty()));
+    assert!(yara.status.success());
+    assert!(!String::from_utf8_lossy(&yara.stdout).contains("= \"\""));
+}

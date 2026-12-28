@@ -22,6 +22,7 @@ BEGIN
             VALUE "OriginalFilename", "test_binary_with_resources.exe\0"
             VALUE "ProductName", "Stringy Test Binary\0"
             VALUE "ProductVersion", "1.0.0.0\0"
+            VALUE "Comments", "\0"  // deliberately empty: blank values must not reach output
         END
     END
     BLOCK "VarFileInfo"
@@ -44,3 +45,12 @@ BEGIN
     5, "Resource extraction test"
 END
 
+
+// Application manifest (RT_MANIFEST = 24), embedded inline as raw data
+1 24
+BEGIN
+    "<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>\r\n",
+    "<assembly xmlns=""urn:schemas-microsoft-com:asm.v1"" manifestVersion=""1.0"">\r\n",
+    "  <assemblyIdentity type=""win32"" name=""Stringy.Test.Manifest"" version=""1.0.0.0""/>\r\n",
+    "</assembly>\r\n"
+END
