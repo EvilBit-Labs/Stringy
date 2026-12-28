@@ -24,7 +24,8 @@ use crate::container::pe::PeParser;
 use crate::extraction::{BasicExtractor, StringExtractor};
 use crate::output::{OutputMetadata, format_output};
 use crate::types::{
-    BinaryFormat, ContainerInfo, FoundString, SectionInfo, SectionType, StringContext, StringyError,
+    BinaryFormat, ContainerInfo, FoundString, SectionInfo, SectionType, StringContext,
+    StringyError, Tag,
 };
 use goblin::Object;
 
@@ -319,8 +320,11 @@ fn classify_strings(strings: &mut [FoundString], container_info: &ContainerInfo)
 
         match classify_result {
             Ok(tags) => {
+                // A dotted file version such as "1.0.0.0" parses as an IPv4
+                // address; a version-info row is never a network indicator.
+                let is_version = s.tags.contains(&Tag::Version);
                 for tag in tags {
-                    if !s.tags.contains(&tag) {
+                    if !s.tags.contains(&tag) && !(is_version && tag == Tag::IPv4) {
                         s.tags.push(tag);
                     }
                 }
@@ -529,5 +533,22 @@ mod tests {
             matches!(err, StringyError::IoError(_)),
             "error must be IoError, got: {err:?}"
         );
+    }
+
+    #[test]
+    fn version_row_is_not_tagged_ipv4_but_plain_row_is() {
+        use crate::types::{Encoding, StringSource};
+
+        let dotted = |source| FoundString::new("1.0.0.0".to_string(), Encoding::Utf8, 0, 7, source);
+        let mut strings = vec![
+            dotted(StringSource::ResourceString).with_tags(vec![Tag::Version, Tag::Resource]),
+            dotted(StringSource::SectionData),
+        ];
+        let container = ContainerInfo::new(BinaryFormat::Pe, vec![], vec![], vec![], None);
+
+        classify_strings(&mut strings, &container);
+
+        assert!(!strings[0].tags.contains(&Tag::IPv4));
+        assert!(strings[1].tags.contains(&Tag::IPv4));
     }
 }

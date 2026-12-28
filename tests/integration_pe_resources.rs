@@ -1,0 +1,132 @@
+//! End-to-end CLI tests for PE resource strings (issue #207): VERSIONINFO,
+//! STRINGTABLE, and MANIFEST strings must reach output tagged and ranked.
+//!
+//! These run the binary with `--json`, so they prove the full extraction ->
+//! dedup -> classify -> rank -> filter path but not TTY table rendering.
+
+use assert_cmd::{Command, cargo_bin_cmd};
+use serde_json::Value;
+
+const RESOURCES_PE: &str = "tests/fixtures/test_binary_with_resources.exe";
+const ELF: &str = "tests/fixtures/test_binary_elf";
+
+/// Combined boost of the Version and Resource tags.
+const VERSION_ROW_MIN_BOOST: i64 = 80;
+/// Boost of the Resource tag alone.
+const RESOURCE_ROW_MIN_BOOST: i64 = 40;
+
+fn stringy() -> Command {
+    cargo_bin_cmd!("stringy")
+}
+
+/// Run `stringy <file> --json <extra>` and parse each output line as a row.
+fn json_rows(file: &str, extra: &[&str]) -> Vec<Value> {
+    let mut args = vec![file, "--json"];
+    args.extend_from_slice(extra);
+    let output = stringy().args(&args).output().expect("stringy should run");
+    assert!(
+        output.status.success(),
+        "stringy should succeed for args {extra:?}"
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_str(line).expect("each output line should be JSON"))
+        .collect()
+}
+
+fn text(row: &Value) -> &str {
+    row["text"].as_str().expect("row should have text")
+}
+
+/// Case-insensitive tag check: serde renders tags in PascalCase.
+fn has_tag(row: &Value, tag: &str) -> bool {
+    row["tags"]
+        .as_array()
+        .expect("row should have tags")
+        .iter()
+        .any(|t| t.as_str().is_some_and(|t| t.eq_ignore_ascii_case(tag)))
+}
+
+fn rows_with_text<'a>(rows: &'a [Value], wanted: &str) -> Vec<&'a Value> {
+    rows.iter().filter(|row| text(row) == wanted).collect()
+}
+
+#[test]
+fn only_tags_version_returns_version_info_values() {
+    let rows = json_rows(RESOURCES_PE, &["--only-tags", "version"]);
+
+    assert_eq!(rows_with_text(&rows, "Stringy Test Binary").len(), 1);
+    assert_eq!(rows_with_text(&rows, "Stringy Test").len(), 1);
+    assert!(rows.iter().all(|row| has_tag(row, "version")));
+    assert!(rows.iter().all(|row| has_tag(row, "resource")));
+}
+
+#[test]
+fn only_tags_resource_returns_string_table_entries() {
+    let rows = json_rows(RESOURCES_PE, &["--only-tags", "resource"]);
+
+    assert_eq!(rows_with_text(&rows, "Hello from String Table").len(), 1);
+    assert_eq!(rows_with_text(&rows, "Resource extraction test").len(), 1);
+}
+
+#[test]
+fn default_output_lists_each_resource_string_once() {
+    let rows = json_rows(RESOURCES_PE, &[]);
+
+    assert_eq!(rows_with_text(&rows, "Hello from String Table").len(), 1);
+}
+
+#[test]
+fn repeated_version_value_is_a_single_row() {
+    // "1.0.0.0" is both FileVersion and ProductVersion in the fixture.
+    let rows = json_rows(RESOURCES_PE, &["--only-tags", "version"]);
+
+    assert_eq!(rows_with_text(&rows, "1.0.0.0").len(), 1);
+}
+
+#[test]
+fn debug_output_shows_resource_tag_boosts() {
+    let rows = json_rows(RESOURCES_PE, &["--debug"]);
+
+    let version_row = rows_with_text(&rows, "Stringy Test Binary");
+    let table_row = rows_with_text(&rows, "Hello from String Table");
+    assert_eq!(version_row.len(), 1);
+    assert_eq!(table_row.len(), 1);
+    assert!(version_row[0]["semantic_boost"].as_i64() >= Some(VERSION_ROW_MIN_BOOST));
+    assert!(table_row[0]["semantic_boost"].as_i64() >= Some(RESOURCE_ROW_MIN_BOOST));
+}
+
+#[test]
+fn raw_mode_emits_resource_rows_untagged_and_unscored() {
+    let rows = json_rows(RESOURCES_PE, &["--raw"]);
+
+    let version_rows = rows_with_text(&rows, "Stringy Test Binary");
+    assert!(!version_rows.is_empty());
+    for row in version_rows {
+        assert!(row["tags"].as_array().is_some_and(Vec::is_empty));
+        assert_eq!(row["score"].as_i64(), Some(0));
+    }
+}
+
+#[test]
+fn elf_has_no_version_rows() {
+    let rows = json_rows(ELF, &["--only-tags", "version"]);
+
+    assert!(rows.is_empty());
+}
+
+#[test]
+fn version_number_is_not_reported_as_ipv4() {
+    let ipv4_rows = json_rows(RESOURCES_PE, &["--only-tags", "ipv4"]);
+    let version_rows = json_rows(RESOURCES_PE, &["--only-tags", "version"]);
+
+    assert!(
+        ipv4_rows
+            .iter()
+            .all(|row| !(text(row) == "1.0.0.0" && has_tag(row, "version")))
+    );
+    let dotted = rows_with_text(&version_rows, "1.0.0.0");
+    assert_eq!(dotted.len(), 1);
+    assert!(!has_tag(dotted[0], "ipv4"));
+}

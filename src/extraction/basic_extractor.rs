@@ -6,7 +6,8 @@
 
 use crate::classification::extract_symbol_strings;
 use crate::types::{
-    ContainerInfo, Encoding, FoundString, Result, SectionInfo, SectionType, StringSource,
+    BinaryFormat, ContainerInfo, Encoding, FoundString, Result, SectionInfo, SectionType,
+    StringSource,
 };
 
 use super::ascii;
@@ -14,14 +15,16 @@ use super::config::NoiseFilterConfig;
 use super::dedup::{CanonicalString, deduplicate, found_string_to_occurrence};
 use super::filters::{CompositeNoiseFilter, FilterContext};
 use super::helpers::extract_ascii_utf8_strings;
+use super::pe_resources::extract_resource_strings;
 use super::traits::{BasicExtractor, ExtractionConfig, StringExtractor};
 use super::utf16::{self, ByteOrder};
 
-/// Collect all strings from sections and symbols, applying semantic enrichment.
+/// Collect all strings from sections, symbols, and PE resources.
 ///
 /// This is the shared extraction pipeline used by both `extract()` and
 /// `extract_canonical()`. It handles section sorting, filtering, per-section
-/// extraction, symbol inclusion, and semantic enrichment.
+/// extraction, symbol inclusion, and PE resource strings (version info,
+/// string tables, manifests).
 fn collect_all_strings(
     extractor: &BasicExtractor,
     data: &[u8],
@@ -72,6 +75,20 @@ fn collect_all_strings(
     // .idata) shares the dedup key and merges into the single tagged row.
     if config.include_symbols {
         all_strings.extend(extract_symbol_strings(container_info));
+    }
+
+    // PE resource strings come from parsed structures, not byte scanning, so
+    // they are not subject to the encoding or noise filters. They go last: a
+    // deduplicated row takes its offset from the first occurrence, so a
+    // byte-scanned copy with a real offset wins over the resource copy at 0.
+    // Blank values (e.g. an empty VERSIONINFO field) are dropped because an
+    // empty string is not a valid YARA string literal.
+    if container_info.format == BinaryFormat::Pe {
+        all_strings.extend(
+            extract_resource_strings(data)
+                .into_iter()
+                .filter(|s| !s.text.trim().is_empty()),
+        );
     }
 
     Ok(all_strings)
