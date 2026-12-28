@@ -9,7 +9,7 @@ This directory contains pre-compiled binary test fixtures used for snapshot test
 | `test_binary_elf`                | x86-64 ELF with `main`, `exported_function`, `helper_function`, and a URL in `.rodata` | `just gen-fixtures` (Zig cross-compilation) |
 | `test_binary_pe.exe`             | x86-64 PE with libc imports                                                            | `just gen-fixtures` (Zig cross-compilation) |
 | `test_binary_macho`              | x86-64 Mach-O with `libSystem.B.dylib` dependency                                      | `just gen-fixtures` (Zig cross-compilation) |
-| `test_binary_with_resources.exe` | x86-64 PE with VERSIONINFO and STRINGTABLE resources                                   | `just gen-fixtures` (Zig cross-compilation) |
+| `test_binary_with_resources.exe` | x86-64 PE with VERSIONINFO, STRINGTABLE, and MANIFEST resources                        | `just gen-fixtures` (Zig cross-compilation) |
 | `test_unknown.bin`               | Non-ELF/PE/Mach-O blob with taggable URL string                                        | `just gen-fixtures` (committed to git)      |
 | `test_empty.bin`                 | Zero-byte file                                                                         | `just gen-fixtures` (committed to git)      |
 
@@ -99,6 +99,9 @@ This creates a PE binary with:
 
 - **VERSIONINFO resource** (RT_VERSION, type 16): Contains file and product version information, company name, copyright, and other metadata. This is the most common resource type in Windows executables.
 - **STRINGTABLE resources** (RT_STRING, type 6): Contains localized string entries organized by language and block ID. These are commonly used for UI strings in Windows applications.
+- **MANIFEST resource** (RT_MANIFEST, type 24): A short application manifest embedded inline in the `.rc` file, with the assembly name `Stringy.Test.Manifest`.
+
+The VERSIONINFO block also has one deliberately empty value (`Comments`), which must never reach output.
 
 **What the test verifies:** The `test_pe_resource_extraction_with_resources` integration test verifies that:
 
@@ -108,12 +111,7 @@ This creates a PE binary with:
 4. Resource metadata (type, language, size) is properly extracted
 5. The `ContainerInfo.resources` field is populated with `Some(Vec<ResourceMetadata>)` when resources are found
 
-**Phase 1 vs Phase 2:**
-
-- **Phase 1 (Current)**: Resource enumeration and metadata extraction - we detect that resources exist and extract basic metadata
-- **Phase 2 (Future)**: Actual string extraction - we'll parse VERSIONINFO structures and STRINGTABLE entries to extract the actual string content
-
-The current implementation focuses on Phase 1, so the test verifies resource detection rather than full string extraction.
+The strings themselves are covered end to end by `tests/integration_pe_resources.rs`, which runs the CLI against this fixture and checks the `version`, `resource`, and `manifest` tags, their score boosts, and that blank values are dropped.
 
 ### Alternative: Using Open Source Binaries
 
