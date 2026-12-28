@@ -89,11 +89,17 @@ fn collect_all_strings(
         all_strings.extend(
             extract_resource_strings(data)
                 .into_iter()
-                .filter(|s| !s.text.trim().is_empty() && s.text.len() >= config.min_length),
+                .filter(|s| !is_blank(&s.text) && s.text.len() >= config.min_length),
         );
     }
 
     Ok(all_strings)
+}
+
+/// True when `text` is only whitespace and NULs. `str::trim` keeps NULs, so a
+/// NUL-only resource (for example a zero-filled UTF-8 manifest) needs both.
+fn is_blank(text: &str) -> bool {
+    text.chars().all(|c| c.is_whitespace() || c == '\0')
 }
 
 impl StringExtractor for BasicExtractor {
@@ -317,5 +323,18 @@ impl StringExtractor for BasicExtractor {
         }
 
         Ok(found_strings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_blank;
+
+    #[test]
+    fn blank_means_only_whitespace_and_nuls() {
+        assert!(is_blank(""));
+        assert!(is_blank(" \t\n"));
+        assert!(is_blank("\0\0 \0"));
+        assert!(!is_blank("\0a\0"));
     }
 }
