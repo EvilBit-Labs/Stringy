@@ -66,7 +66,7 @@ Changing default values in `ExtractionConfig::default()` requires updating asser
 
 ## Pipeline
 
-- `load_file` handles empty files via `mmap_guard`'s `InvalidInput` error branch, returning `FileData::Loaded(Vec::new())`. Unit tests for all four branches (happy path, empty, missing, permission-denied) live in `pipeline/mod.rs`'s `#[cfg(test)] mod tests`. The permission-denied test is `#[cfg(unix)]` only.
+- `load_file` handles empty files via `mmap_guard`'s `InvalidInput` error branch, returning `FileData::Loaded(Vec::new())`. Unit tests for all four branches (happy path, empty, missing, permission-denied) live in `pipeline/tests.rs` (the `#[cfg(test)] mod tests` of `pipeline/mod.rs`). The permission-denied test is `#[cfg(unix)]` only.
 - Unknown/unparseable formats (plain text, etc.) do NOT error -- the pipeline falls back to unstructured raw byte scanning and succeeds. Tests should NOT expect failure when feeding non-binary files like `Cargo.toml`.
 - Raw mode extraction order is non-deterministic across runs (HashMap iteration order in dedup/import processing). Do not write tests asserting deterministic row ordering in `--raw` output.
 - PE resource strings (`StringSource::ResourceString`, section `.rsrc`) are appended last in `collect_all_strings()` and also have `offset: 0`. They bypass the encoding and noise filters (they come from parsed structures), so version and string-table rows are `Utf16Le` even though UTF-16 byte scanning is off by default. Blank values are dropped at that call site.
