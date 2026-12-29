@@ -74,7 +74,7 @@ reviews:
         This is the CLI entry point using clap derive macros. Review for:
         - Correct use of clap attributes (#[arg], #[command])
         - Help text is clear and actionable
-        - Error handling uses Box<dyn std::error::Error> or StringyError
+        - Error handling returns StringyError, which carries the typed exit code
         - Pipeline integration: format detection -> parsing -> extraction -> classification -> output
 
     # -------------------------------------------------------------------------
@@ -93,8 +93,8 @@ reviews:
     # -------------------------------------------------------------------------
     - path: "src/extraction/mod.rs"
       instructions: |-
-        This file defines the StringExtractor trait and BasicExtractor. Review for:
-        - StringExtractor trait signature: extract(&self, data, info) -> Vec<FoundString>
+        This file re-exports the StringExtractor trait and BasicExtractor (defined in traits.rs). Review for:
+        - StringExtractor trait signature: extract(&self, data, container_info, config) -> Result<Vec<FoundString>>
         - BasicExtractor combines ASCII, UTF-16, and filter configs
         - Per-section extraction respects section weights
         - Proper coordination between extraction components
@@ -159,8 +159,8 @@ reviews:
         - Version bumps follow semver
         - Edition is 2024, MSRV is 1.91
         - New dependencies are necessary and well-maintained
-        - Core deps: goblin, pelite, clap, regex, serde, thiserror
-        - Dev deps: criterion, insta, tempfile
+        - Core deps: goblin, pelite, clap, regex, serde, thiserror, tempfile
+        - Dev deps: criterion, insta
         - No unnecessary feature flags
 
     - path: "*.md"

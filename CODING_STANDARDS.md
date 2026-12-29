@@ -22,20 +22,20 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 
 ## Error handling
 
-- Errors use `thiserror` and carry context: offsets, section names and file paths. External errors are converted with `From` implementations.
+- Errors use `thiserror`. An error message includes the context a user needs to locate the problem (offset, section name, file path) wherever the call site has it. External errors are converted with `From` implementations.
 - Library code does not call `unwrap()`. Compiled regexes live in `std::sync::LazyLock` and use `.expect("descriptive message")`, so an invalid pattern fails fast with a clear message.
-- Library code does not replace process-wide state such as the panic hook.
+- Library code does not replace process-wide state such as the panic hook. The one existing exception is the classification loop in `pipeline/`, which silences the hook around `catch_unwind` and restores it; it is not a precedent for new code.
 
 ## Public API
 
-- Public structs and public enums that are expected to grow are `#[non_exhaustive]`. A struct provides an explicit constructor and `with_*` builder methods.
+- A new public struct or enum that may gain fields or variants is `#[non_exhaustive]`. Such a struct provides a constructor and `with_*` builder methods.
 - Code inside the crate builds a `#[non_exhaustive]` struct through its constructor, not a struct literal: a literal bypasses the forward-compatibility guarantee. `GOTCHAS.md` lists the sites to update when a field is added.
-- Code imports from `stringy::extraction` or `stringy::types`, not from deeply nested paths. A new public pipeline type is re-exported from both `pipeline/mod.rs` and `lib.rs`.
+- Code outside the crate imports a type from the shallowest path that re-exports it (the crate root or a top-level module), not from a nested submodule. A public pipeline type meant for library users is re-exported from both the pipeline module and the crate root.
 - Exported items have rustdoc comments, with examples where they help.
 
 ## CLI
 
-- Argument validation lives in clap (`value_parser`, `PossibleValue`, custom value parsers, conflict declarations), not in checks after parsing. `main.rs` stays thin.
+- Argument validation that clap can express (`value_parser`, `ValueEnum`, custom value parsers, conflict declarations) lives in clap. A check after parsing is only for what clap cannot express, such as a TTY test or a conflict between resolved sets. `main.rs` stays thin.
 
 ## Tests
 
@@ -50,15 +50,16 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 ## Structure
 
 - Logic used in more than one place is extracted into a shared function instead of being copied.
+- The crate is synchronous. No async code or async runtime.
 
 ## Rules owned by AGENTS.md
 
 `AGENTS.md`, section "Critical Rules", owns the rules below. They are repeated here because no automated check enforces them and reviewers read this file.
 
-- ASCII only in code and documentation: no emojis, em-dashes, smart quotes or Unicode punctuation, except where the code or test is about Unicode strings.
-- Files stay under 500 lines. A larger file is split into a module directory.
+- ASCII only in code and documentation: no emojis, em-dashes, smart quotes or Unicode punctuation, except when explicitly testing or working with Unicode strings or emojis.
+- Files stay under 500 lines. A larger file is split into a module directory. Four older integration test files exceed the limit; they are debt to split, not a precedent.
 - Any `#[allow]` carries an inline justification and never covers a whole file or module.
 
 ## Maintaining this file
 
-A rule enters this file only when the mistake it describes appeared in a review finding the author fixed, a fix commit, a cleanup that removed it across the codebase, or a documented solution, and no automated check covers it. When a new case is the same mistake as a rule already here, widen that rule until it covers the case; do not add a second rule beside it. Remove a rule once a check enforces it. State each rule as a condition that stays true without naming specific symbols or numbers that will change.
+A rule enters this file only when the mistake it describes appeared in a review finding the author fixed, a fix commit, a cleanup that removed it across the codebase, or a documented solution under `docs/solutions/`, and no automated check covers it. When a new case is the same mistake as a rule already here, widen that rule until it covers the case; do not add a second rule beside it. Remove a rule once a check enforces it. State each rule as a condition that stays true without naming specific symbols or numbers that will change.

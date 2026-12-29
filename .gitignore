@@ -150,8 +150,9 @@ docs/plans/**/*.md
 .tessl/plugins/
 .vscode/settings.json
 
-# Compound Engineering scratch space
+# Compound Engineering scratch space and machine-local settings
 .context/compound-engineering/
+.compound-engineering/config.local.yaml
 
 # Machine-local Claude instructions
 CLAUDE.local.md

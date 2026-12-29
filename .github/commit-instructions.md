@@ -19,7 +19,7 @@
 - **Examples**:
   - `feat(extraction): add UTF-16LE string extraction for PE binaries`
   - `fix(classification): improve URL pattern matching for edge cases`
-  - `docs(readme): update installation instructions for Rust 1.85+`
+  - `docs(readme): update installation instructions for the current MSRV`
   - `refactor(container): simplify ELF section parsing interface`
   - `test(classification): add semantic tagging validation tests`
   - `chore(deps): update goblin to v0.10.1 for security patches`

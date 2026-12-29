@@ -6,7 +6,7 @@ Hard-won lessons, edge cases, and "watch out for" patterns. Organized by domain.
 
 ### `FoundString`
 
-Adding a field to `FoundString` requires updating struct literals in `extraction/`, `classification/`, and `types/tests.rs`. Search for an adjacent field (e.g., `noise_penalty: None,`) to find all sites. Prefer using `FoundString::new()` + builder methods over struct literals where possible.
+Adding a field to `FoundString` requires updating its constructor and the struct literals in the deduplication tests (`extraction/dedup/tests/`). Search for an adjacent field (e.g., `noise_penalty: None,`) to find all sites. Prefer using `FoundString::new()` + builder methods over struct literals where possible.
 
 ### `SectionInfo`
 
