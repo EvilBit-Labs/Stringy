@@ -45,7 +45,7 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 
 ## Documentation
 
-- Docs, rustdoc, help text and `AGENTS.md` describe the behavior the same pull request ships. A change that alters behavior updates them in that pull request.
+- Docs, rustdoc, help text and `AGENTS.md` describe the behavior the same pull request ships. A change that alters behavior updates them in that pull request. A statement about how the code behaves, including a rule in this file or a claim that a check enforces something, is checked against the code and the CI configuration before it is written; where existing code does not conform, the statement names the exception.
 
 ## Structure
 
@@ -57,7 +57,7 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 `AGENTS.md`, section "Critical Rules", owns the rules below. They are repeated here because no automated check enforces them and reviewers read this file.
 
 - ASCII only in code and documentation: no emojis, em-dashes, smart quotes or Unicode punctuation, except when explicitly testing or working with Unicode strings or emojis.
-- Files stay under 500 lines. A larger file is split into a module directory. Four older integration test files exceed the limit; they are debt to split, not a precedent.
+- Files stay under 500 lines. A larger file is split into a module directory. Some older integration test files exceed the limit; they are debt to split, not a precedent.
 - Any `#[allow]` carries an inline justification and never covers a whole file or module.
 
 ## Maintaining this file

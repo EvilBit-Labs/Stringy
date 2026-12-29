@@ -39,14 +39,7 @@ These rules are enforced by the compiler and CI:
 - No unsafe code (`#![forbid(unsafe_code)]`)
 - Zero warnings (`clippy -D warnings`)
 
-These rules have no automated check and are enforced in review:
-
-- ASCII only in code and documentation, except when explicitly testing or working with Unicode strings or emojis
-- Keep files under 500 lines; split when needed
-- No blanket `#[allow]` on modules or files; any `allow` needs an inline justification
-- No async; this is a synchronous CLI tool
-
-The rules reviewers check by hand are in [CODING_STANDARDS.md](CODING_STANDARDS.md), and review policy is in [REVIEW.md](REVIEW.md).
+Every other rule has no automated check and is enforced in review. Those rules, including ASCII-only text, the 500-line file limit, justified `#[allow]` and no async, are in [CODING_STANDARDS.md](CODING_STANDARDS.md). Review policy is in [REVIEW.md](REVIEW.md).
 
 ## Project-specific guidance
 
