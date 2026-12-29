@@ -152,8 +152,8 @@ fn rebase_slots(
 }
 
 /// The rebase opcode stream of a Mach-O: `Ok(None)` when it has none, and
-/// `Err` when its dyld info names a stream that lies outside the file.
-fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Result<Option<&'a [u8]>, ()> {
+/// `Err` describing the declared range when it lies outside the file.
+fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Result<Option<&'a [u8]>, String> {
     let Some(info) = macho.load_commands.iter().find_map(|lc| match &lc.command {
         CommandVariant::DyldInfo(info) | CommandVariant::DyldInfoOnly(info) => Some(info),
         _ => None,
@@ -163,18 +163,28 @@ fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Result<Option<&'a [u8]>, ()>
     if info.rebase_size == 0 {
         return Ok(None);
     }
-    let start = usize::try_from(info.rebase_off).map_err(|_| ())?;
-    let size = usize::try_from(info.rebase_size).map_err(|_| ())?;
-    let end = start.checked_add(size).ok_or(())?;
-    data.get(start..end).map(Some).ok_or(())
+    usize::try_from(info.rebase_off)
+        .ok()
+        .zip(usize::try_from(info.rebase_size).ok())
+        .and_then(|(start, size)| data.get(start..start.checked_add(size)?))
+        .map(Some)
+        .ok_or_else(|| {
+            format!(
+                "LC_DYLD_INFO rebase stream at offset {:#x}, size {:#x} lies outside the {}-byte file",
+                info.rebase_off,
+                info.rebase_size,
+                data.len()
+            )
+        })
 }
 
-/// [`macho_targets`] plus whether the rebase stream was read to its end.
-fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, bool) {
+/// [`macho_targets`] plus, when the rebase stream could not be read to its
+/// end, what stopped the walk.
+fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, Option<String>) {
     let ops = match rebase_ops(macho, data) {
         Ok(Some(ops)) => ops,
-        Ok(None) => return (Vec::new(), true),
-        Err(()) => return (Vec::new(), false),
+        Ok(None) => return (Vec::new(), None),
+        Err(detail) => return (Vec::new(), Some(detail)),
     };
     let segments: Vec<SegmentExtent> = macho
         .segments
@@ -192,16 +202,23 @@ fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, bool) {
         .into_iter()
         .filter_map(|offset| read_pointer(data, offset, macho.is_64, macho.little_endian))
         .collect();
-    (targets, is_complete)
+    let fault = (!is_complete).then(|| {
+        format!(
+            "LC_DYLD_INFO rebase stream of {} bytes holds an unknown opcode, \
+             a truncated operand or more slots than the file can hold",
+            ops.len()
+        )
+    });
+    (targets, fault)
 }
 
 /// Collects the virtual addresses that a thin Mach-O's rebased pointers hold.
 ///
 /// `data` must be the bytes `macho` was parsed from.
 pub(crate) fn macho_targets(macho: &MachO, data: &[u8]) -> Vec<u64> {
-    let (targets, is_complete) = macho_walk(macho, data);
-    if !is_complete {
-        warn_cut_short("Mach-O");
+    let (targets, fault) = macho_walk(macho, data);
+    if let Some(detail) = fault {
+        warn_cut_short("Mach-O", &detail);
     }
     targets
 }

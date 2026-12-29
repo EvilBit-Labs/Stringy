@@ -120,6 +120,10 @@ fn test_rebase_stream_outside_the_file_warns_and_still_succeeds() {
     let stderr = stderr_of(file.path().to_str().expect("UTF-8 temp path"));
 
     assert!(stderr.contains(RELOCATION_WARNING), "{stderr}");
+    assert!(
+        stderr.contains("LC_DYLD_INFO rebase stream at offset 0xffffffff"),
+        "{stderr}"
+    );
 }
 
 #[test]

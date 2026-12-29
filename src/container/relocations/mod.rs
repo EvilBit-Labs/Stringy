@@ -18,15 +18,15 @@ use goblin::elf::header::{EM_386, EM_AARCH64, EM_ARM, EM_X86_64};
 use goblin::elf::program_header::PT_LOAD;
 use goblin::elf::reloc::{R_386_RELATIVE, R_AARCH64_RELATIVE, R_ARM_RELATIVE, R_X86_64_RELATIVE};
 use goblin::pe::PE;
-use goblin::pe::relocation::{IMAGE_REL_BASED_DIR64, IMAGE_REL_BASED_HIGHLOW, RelocationData};
+use goblin::pe::relocation::{IMAGE_REL_BASED_DIR64, IMAGE_REL_BASED_HIGHLOW};
 
 /// Tells the user that a relocation table could not be read to its end.
 ///
 /// Without this, a damaged or tampered table looks like a binary that has no
 /// relocated pointers.
-fn warn_cut_short(format: &str) {
+fn warn_cut_short(format: &str, detail: &str) {
     eprintln!(
-        "Warning: {format} relocation data is malformed or truncated; \
+        "Warning: {format} relocation data is malformed or truncated ({detail}); \
          some strings may be missing the referenced flag"
     );
 }
@@ -232,51 +232,58 @@ fn pe_extents(pe: &PE) -> Extents {
     )
 }
 
-/// The slot RVA and type of every base relocation word, and whether the
-/// table was read to its end.
+/// [`pe_targets`] plus, when the relocation table could not be read to its
+/// end, what stopped the walk.
 ///
-/// A malformed block ends the walk and a malformed word ends its block; what
-/// came before is kept.
-fn pe_relocation_words(relocations: &RelocationData) -> (Vec<(u32, u8)>, bool) {
-    let mut words = Vec::new();
-    let mut is_complete = true;
-    for block in relocations.blocks() {
-        let Ok(block) = block else {
-            is_complete = false;
-            break;
-        };
-        for word in block.words() {
-            let Ok(word) = word else {
-                is_complete = false;
-                break;
-            };
-            if let Some(slot_rva) = block.rva.checked_add(u32::from(word.offset())) {
-                words.push((slot_rva, word.reloc_type()));
-            }
-        }
-    }
-    (words, is_complete)
-}
-
-/// [`pe_targets`] plus whether the relocation table was read to its end.
-fn pe_walk(pe: &PE, data: &[u8]) -> (Vec<u64>, bool) {
+/// A malformed block ends the walk and a malformed word ends its block; the
+/// targets found before it are kept. Words are resolved one block at a time,
+/// so memory does not grow with the size of the table.
+fn pe_walk(pe: &PE, data: &[u8]) -> (Vec<u64>, Option<String>) {
     let Some(relocations) = pe.relocation_data.as_ref() else {
-        return (Vec::new(), true);
+        return (Vec::new(), None);
     };
-    let (words, is_complete) = pe_relocation_words(relocations);
     let extents = pe_extents(pe);
-    let targets = pe_slot_targets(words.into_iter(), pe.image_base, |slot_rva, is_64| {
+    let read_slot = |slot_rva: u32, is_64: bool| {
         let offset = extents.file_offset(u64::from(slot_rva), pointer_width(is_64))?;
         read_pointer(data, offset, is_64, true)
-    });
-    (targets, is_complete)
+    };
+    let mut targets = Vec::new();
+    let mut fault = None;
+    for (index, block) in relocations.blocks().enumerate() {
+        let block = match block {
+            Ok(block) => block,
+            Err(error) => {
+                fault = Some(format!("base relocation block {index}: {error}"));
+                break;
+            }
+        };
+        let mut words = Vec::new();
+        for word in block.words() {
+            match word {
+                Ok(word) => {
+                    if let Some(slot_rva) = block.rva.checked_add(u32::from(word.offset())) {
+                        words.push((slot_rva, word.reloc_type()));
+                    }
+                }
+                Err(error) => {
+                    fault = Some(format!(
+                        "base relocation block {index} at RVA {:#x}: {error}",
+                        block.rva
+                    ));
+                    break;
+                }
+            }
+        }
+        targets.extend(pe_slot_targets(words.into_iter(), pe.image_base, read_slot));
+    }
+    (targets, fault)
 }
 
 /// Collects the image-relative addresses that a PE's base relocations point at.
 pub(crate) fn pe_targets(pe: &PE, data: &[u8]) -> Vec<u64> {
-    let (targets, is_complete) = pe_walk(pe, data);
-    if !is_complete {
-        warn_cut_short("PE");
+    let (targets, fault) = pe_walk(pe, data);
+    if let Some(detail) = fault {
+        warn_cut_short("PE", &detail);
     }
     targets
 }

@@ -307,7 +307,8 @@ fn uleb(mut value: u64) -> Vec<u8> {
 fn test_macho_fixture_rebase_stream_is_read_to_its_end() {
     let data = read_fixture("test_binary_macho");
 
-    let (targets, is_complete) = macho_walk(&parse_thin(&data), &data);
+    let (targets, fault) = macho_walk(&parse_thin(&data), &data);
+    let is_complete = fault.is_none();
 
     assert!(is_complete);
     assert_eq!(targets.len(), FIXTURE_TARGET_COUNT);
@@ -318,7 +319,8 @@ fn test_macho_rebase_stream_outside_the_file_yields_no_targets_and_is_incomplete
     let mut data = read_fixture("test_binary_macho");
     set_rebase_stream(&mut data, u32::MAX, 16);
 
-    let (targets, is_complete) = macho_walk(&parse_thin(&data), &data);
+    let (targets, fault) = macho_walk(&parse_thin(&data), &data);
+    let is_complete = fault.is_none();
 
     assert!(targets.is_empty());
     assert!(!is_complete);
@@ -329,7 +331,8 @@ fn test_macho_empty_rebase_stream_is_complete_wherever_it_points() {
     let mut data = read_fixture("test_binary_macho");
     set_rebase_stream(&mut data, u32::MAX, 0);
 
-    let (targets, is_complete) = macho_walk(&parse_thin(&data), &data);
+    let (targets, fault) = macho_walk(&parse_thin(&data), &data);
+    let is_complete = fault.is_none();
 
     assert!(targets.is_empty());
     assert!(is_complete);
@@ -373,7 +376,8 @@ fn test_macho_stream_that_replays_a_segment_stops_at_one_slot_per_pointer_of_fil
     data.extend(&ops);
     set_rebase_stream(&mut data, stream_offset, stream_size);
 
-    let (targets, is_complete) = macho_walk(&parse_thin(&data), &data);
+    let (targets, fault) = macho_walk(&parse_thin(&data), &data);
+    let is_complete = fault.is_none();
 
     assert!(!is_complete);
     assert!(targets.len() <= data.len() / POINTER_SIZE as usize);

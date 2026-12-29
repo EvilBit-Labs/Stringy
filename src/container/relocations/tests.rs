@@ -332,7 +332,8 @@ fn test_pe_fixture_relocation_table_is_read_to_its_end() {
     let data = read_fixture("test_binary_pe.exe");
     let pe = PE::parse(&data).expect("fixture must parse");
 
-    let (targets, is_complete) = pe_walk(&pe, &data);
+    let (targets, fault) = pe_walk(&pe, &data);
+    let is_complete = fault.is_none();
 
     assert!(is_complete);
     let image_size = pe
@@ -357,7 +358,8 @@ fn test_pe_malformed_block_ends_the_walk_and_keeps_earlier_targets() {
     data[second_size..second_size + 4].copy_from_slice(&4u32.to_le_bytes());
     let pe = PE::parse(&data).expect("fixture must still parse");
 
-    let (targets, is_complete) = pe_walk(&pe, &data);
+    let (targets, fault) = pe_walk(&pe, &data);
+    let is_complete = fault.is_none();
 
     assert!(!is_complete);
     assert!(!targets.is_empty());
