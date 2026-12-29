@@ -19,6 +19,10 @@ env:
   CARGO_TERM_COLOR: always
   CI: true
   GITHUB_ACTIONS: true
+  # mise.toml sets exec_auto_install, so the first `mise exec` in a job would
+  # install every configured tool (several built from source). Each job
+  # installs only what it needs through install_args.
+  MISE_EXEC_AUTO_INSTALL: "false"
 
 jobs:
   quality:
