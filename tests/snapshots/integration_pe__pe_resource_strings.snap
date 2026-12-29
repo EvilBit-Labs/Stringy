@@ -3,7 +3,7 @@ source: tests/integration_pe.rs
 expression: output
 ---
 === VERSION INFO STRINGS ===
-Total: 8
+Total: 12
 
 Version String 1: Stringy Test
 Version String 2: Test binary with resources for stringy
@@ -13,6 +13,10 @@ Version String 5: Copyright (C) 2025
 Version String 6: test_binary_with_resources.exe
 Version String 7: Stringy Test Binary
 Version String 8: 1.0.0.0
+Version String 9: 
+Version String 10:    
+Version String 11: 
+Version String 12: Padded Build
 
 === STRING TABLE STRINGS ===
 Total: 5
@@ -24,4 +28,9 @@ String Table Entry 4: Another test string
 String Table Entry 5: Resource extraction test
 
 === MANIFEST STRINGS ===
-Total: 0
+Total: 1
+
+Manifest 1:
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="Stringy.Test.Manifest" versio...

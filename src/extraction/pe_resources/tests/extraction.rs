@@ -114,9 +114,10 @@ fn test_extract_resource_strings_integration() {
     // Should extract strings from at least one resource type
     assert!(!strings.is_empty(), "Should extract some resource strings");
 
-    // Verify all strings have proper metadata
+    // Verify all strings have proper metadata. Text may be blank here: the
+    // fixture has deliberately blank version values, which the parsers return
+    // and `collect_all_strings` drops.
     for string in &strings {
-        assert!(!string.text.is_empty());
         assert!(string.tags.contains(&Tag::Resource));
         assert_eq!(string.source, StringSource::ResourceString);
     }

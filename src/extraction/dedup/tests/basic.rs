@@ -268,3 +268,39 @@ fn test_to_found_string() {
     assert_eq!(found.confidence, 0.9); // Max confidence
     assert_eq!(found.tags.len(), 2); // Merged tags
 }
+
+#[test]
+fn test_scanned_copy_keeps_its_offset_when_merged_with_a_resource_copy() {
+    // Resource rows are appended after byte-scanned rows and carry offset 0.
+    let strings = vec![
+        create_test_string(
+            "Merged",
+            Encoding::Utf16Le,
+            0x1234,
+            Some(".rsrc".to_string()),
+            StringSource::SectionData,
+            vec![],
+            10,
+            0.8,
+        ),
+        create_test_string(
+            "Merged",
+            Encoding::Utf16Le,
+            0,
+            Some(".rsrc".to_string()),
+            StringSource::ResourceString,
+            vec![Tag::Resource],
+            10,
+            0.8,
+        ),
+    ];
+
+    let canonical = deduplicate(strings, None);
+    let found = canonical[0]
+        .to_found_string()
+        .expect("merged row should convert");
+
+    assert_eq!(canonical.len(), 1);
+    assert_eq!(found.offset, 0x1234);
+    assert!(found.tags.contains(&Tag::Resource));
+}

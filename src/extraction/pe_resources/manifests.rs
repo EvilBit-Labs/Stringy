@@ -7,7 +7,7 @@ use crate::types::{Encoding, FoundString, StringSource, Tag};
 use pelite::PeFile;
 use pelite::resources::Name;
 
-use super::{RT_MANIFEST, decode_utf16le};
+use super::{RT_MANIFEST, decode_utf16le, within_resource_budget};
 
 /// Detect manifest encoding from byte content
 ///
@@ -134,6 +134,7 @@ pub fn extract_manifest_strings(data: &[u8]) -> Vec<FoundString> {
     };
 
     let mut strings = Vec::new();
+    let mut decoded_bytes = 0;
 
     // Iterate over all manifest IDs (typically ID 1)
     for entry in manifest_type_dir.id_entries() {
@@ -163,6 +164,10 @@ pub fn extract_manifest_strings(data: &[u8]) -> Vec<FoundString> {
                 Ok(bytes) => bytes,
                 Err(_) => continue,
             };
+
+            if !within_resource_budget(&mut decoded_bytes, manifest_bytes.len()) {
+                return strings;
+            }
 
             // Decode manifest
             let manifest_text = match decode_manifest(manifest_bytes) {

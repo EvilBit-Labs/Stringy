@@ -7,7 +7,7 @@ use crate::types::{Encoding, FoundString, StringSource, Tag};
 use pelite::PeFile;
 use pelite::resources::Name;
 
-use super::{RT_STRING, decode_utf16le};
+use super::{RT_STRING, decode_utf16le, within_resource_budget};
 
 /// Parse a STRINGTABLE block structure
 ///
@@ -100,6 +100,7 @@ pub fn extract_string_table_strings(data: &[u8]) -> Vec<FoundString> {
     };
 
     let mut strings = Vec::new();
+    let mut decoded_bytes = 0;
 
     // Iterate over all block IDs
     for entry in string_type_dir.id_entries() {
@@ -130,6 +131,10 @@ pub fn extract_string_table_strings(data: &[u8]) -> Vec<FoundString> {
                 Ok(bytes) => bytes,
                 Err(_) => continue,
             };
+
+            if !within_resource_budget(&mut decoded_bytes, block_bytes.len()) {
+                return strings;
+            }
 
             // Parse the block
             let parsed_strings = parse_string_table_block(block_bytes);
