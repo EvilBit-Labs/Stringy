@@ -2,6 +2,6 @@
 source: tests/integration_flows_1_5.rs
 expression: stdout
 ---
-{"text":"https://github.com/EvilBit-Labs/Stringy","encoding":"Utf8","offset":12070,"rva":12070,"section":".rodata","length":39,"tags":["Url"],"score":1050,"display_score":100,"source":"SectionData","confidence":1.0}
+{"text":"https://github.com/EvilBit-Labs/Stringy","encoding":"Utf8","offset":12070,"rva":12070,"section":".rodata","length":39,"tags":["Url"],"referenced":true,"score":1050,"display_score":100,"source":"SectionData","confidence":1.0}
 {"text":"/.cache/debuginfod_client","encoding":"Utf8","offset":12014,"rva":12014,"section":".rodata","length":25,"tags":["filepath"],"score":1035,"display_score":100,"source":"SectionData","confidence":1.0}
 {"text":"/debuginfod_client","encoding":"Utf8","offset":12397,"rva":12397,"section":".rodata","length":18,"tags":["filepath"],"score":1035,"display_score":100,"source":"SectionData","confidence":1.0}
