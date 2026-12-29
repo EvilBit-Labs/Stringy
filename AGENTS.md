@@ -12,6 +12,10 @@
 4. **File size limit** - Keep files under 500 lines; split larger files
 5. **No blanket `#[allow]`** - Any `allow` requires inline justification
 
+`CODING_STANDARDS.md` holds the rules code in this repository follows. Read it before writing or reviewing code, and update it when a change establishes or retires a rule.
+
+`REVIEW.md` holds this repository's review policy: what reviewers should not flag. Read it before reviewing a change.
+
 ## Project Summary
 
 Stringy extracts meaningful strings from ELF, PE, and Mach-O binaries using format-specific knowledge and semantic classification. Unlike standard `strings`, it is section-aware and semantically intelligent.
@@ -36,26 +40,6 @@ Stringy extracts meaningful strings from ELF, PE, and Mach-O binaries using form
 
 Container parsers assign weights (1.0-10.0) based on string likelihood. Higher = more valuable. See existing parsers in `container/*.rs` for reference values.
 
-### Error Handling
-
-Use `thiserror` with detailed context. Include offsets, section names, and file paths in error messages. Convert external errors with `From` implementations.
-
-### Public API Structs
-
-Use `#[non_exhaustive]` for public structs and provide explicit constructors. When using `#[non_exhaustive]` structs internally, always use the constructor pattern (`Type::new()`) rather than struct literals - struct literals bypass the forward-compatibility guarantee. See GOTCHAS.md for struct literal update checklists.
-
-### Test-Only Code
-
-For test utilities that shouldn't be in production builds:
-
-- Add `#[cfg(test)]` to both the struct/type definition AND any impl blocks
-- Use `pub(crate)` visibility for internal test helpers
-- Keep test infrastructure in `#[cfg(test)] mod tests` blocks within the module
-
-### CLI (clap)
-
-Use idiomatic `clap` derive API patterns. Push validation into clap wherever possible -- use `value_parser`, `PossibleValue`, range constraints, and custom value parsers rather than manual post-parse validation. Keep `main.rs` thin by letting clap handle argument conflicts, defaults, and error messages. See GOTCHAS.md for clap pitfalls and test co-change requirements.
-
 ### Current CLI Flags (main.rs)
 
 | Flag          | Short | Type                  | Notes                                                                                                                                                                          |
@@ -75,10 +59,6 @@ Use idiomatic `clap` derive API patterns. Push validation into clap wherever pos
 | `--summary`   |       | bool                  | Conflicts with `--json`, `--yara`; runtime TTY check                                                                                                                           |
 | `--debug`     |       | bool                  | Conflicts with `--raw`                                                                                                                                                         |
 
-### Regex Patterns
-
-Use `std::sync::LazyLock` for compiled regexes. Always use `.expect("descriptive message")` instead of `.unwrap()` for regex compilation - invalid regex patterns should fail fast with clear error messages.
-
 ## Development Commands
 
 ```bash
@@ -93,6 +73,8 @@ just run <args> # Run stringy with arguments
 just bench      # Run benchmarks
 just format     # Format all (Rust, JSON, YAML, Markdown, Justfile)
 ```
+
+Do feature work in a separate git worktree, not the main checkout: the maintainer keeps working and pushing from the main checkout.
 
 ## CI Architecture
 
@@ -111,10 +93,6 @@ just format     # Format all (Rust, JSON, YAML, Markdown, Justfile)
 - Regenerate snapshots after changing `test_binary.c`: `INSTA_UPDATE=always cargo nextest run`
 - `integration_flows_1_5.rs` contains end-to-end CLI flow tests (quick analysis, filtering, top-N, JSON, YARA)
 - `assert_cmd` is non-TTY; use `format_table_with_mode(..., true)` to test TTY table output at the library level
-
-## Imports
-
-Import from `stringy::extraction` or `stringy::types`, not deeply nested paths. Re-exports are in `lib.rs`. Pipeline types (`Pipeline`, `PipelineConfig`, `FilterConfig`, `EncodingFilter`) are re-exported from `lib.rs`. New public pipeline types must be added to both `pipeline/mod.rs` re-exports and `lib.rs`.
 
 ## Key Dependencies
 
@@ -148,7 +126,8 @@ Maintain these standards for OSSF Scorecard compliance:
 - Pass CI (clippy, rustfmt, tests, CodeQL, cargo-deny) before merge
 - Include tests for new functionality -- this is policy, not optional
 - Be reviewed (human or CodeRabbit) for correctness, safety, and style
-- Not introduce `unwrap()` in library code, unchecked errors, or unvalidated input
+- Follow `CODING_STANDARDS.md`: no `unwrap()` in library code, unchecked errors, or unvalidated input
+- Fix every valid review finding in the same PR; do not list findings as deferred or unapplied
 
 ### Every Release Must
 

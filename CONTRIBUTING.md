@@ -34,14 +34,19 @@ If you do not use just, the critical requirement is that:
 
 ## Coding standards
 
-These rules are enforced by CI:
+These rules are enforced by the compiler and CI:
 
 - No unsafe code (`#![forbid(unsafe_code)]`)
 - Zero warnings (`clippy -D warnings`)
+
+These rules have no automated check and are enforced in review:
+
 - ASCII only in code and documentation, unless explicitly working with Unicode handling
-- Keep files under 500-600 lines; split when needed
+- Keep files under 500 lines; split when needed
 - No blanket `#[allow]` on modules or files
 - No async; this is a synchronous CLI tool
+
+The full set of code rules is in [CODING_STANDARDS.md](CODING_STANDARDS.md), and review policy is in [REVIEW.md](REVIEW.md).
 
 Use thiserror for structured errors and include context (offsets, section names, file paths) when relevant.
 
@@ -60,7 +65,7 @@ Key patterns:
 
 - Section weights: add new section weights in `container/*.rs` using existing match patterns. Higher weight means more likely to contain useful strings.
 - Semantic tags: add new Tag variants in `types/mod.rs`, implement detection in `classification/`, and update any tag merging logic if needed.
-- Deduplication: preserve all occurrences and merge tags across occurrences in `extraction/dedup.rs`.
+- Deduplication: preserve all occurrences and merge tags across occurrences in `extraction/dedup/`.
 - Public structs: keep public API structs non_exhaustive and provide explicit constructors.
 - Imports: prefer `stringy::extraction` or `stringy::types`. Do not import deeply nested paths.
 
