@@ -55,6 +55,10 @@ use std::collections::HashMap;
 
 use crate::types::{FoundString, SectionInfo, SectionType, Tag};
 
+/// Score added to a string that evidence in the binary points at: the same
+/// weight as the strongest content tags (URL, crypto).
+const REFERENCED_BOOST: i32 = 50;
+
 /// Configuration for the `RankingEngine` scoring algorithm.
 ///
 /// This struct controls how different container sections and semantic tags
@@ -225,6 +229,8 @@ impl RankingEngine {
     ///   configured `section_weights`, or a default of 20 when no match is found.
     /// - Applies the dynamic `SectionInfo::weight` factor if provided.
     /// - Adds semantic tag boosts for each tag present on the string.
+    /// - Adds a fixed boost when the string is `referenced`, counted as part of
+    ///   the semantic boost.
     /// - Subtracts a noise penalty based on `FoundString::confidence`.
     ///
     /// The resulting value is written to `found_string.score`. If the engine
@@ -253,11 +259,17 @@ impl RankingEngine {
             .map(|info| (base_section_weight as f32 * info.weight).round() as i32)
             .unwrap_or(base_section_weight);
 
-        let semantic_boost_score = found_string
+        let tag_boost_score: i32 = found_string
             .tags
             .iter()
             .map(|tag| self.config.tag_boosts.get(tag).copied().unwrap_or(0))
             .sum();
+        let referenced_boost = if found_string.referenced {
+            REFERENCED_BOOST
+        } else {
+            0
+        };
+        let semantic_boost_score = tag_boost_score + referenced_boost;
 
         let confidence = found_string.confidence.clamp(0.0, 1.0);
         let penalty_f32 = (1.0 - confidence) * self.config.noise_penalty_multiplier as f32;

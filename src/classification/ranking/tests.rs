@@ -200,3 +200,45 @@ fn test_edge_cases() {
     engine.calculate_score(&mut full_confidence, None);
     assert_eq!(full_confidence.noise_penalty, Some(0));
 }
+
+fn score_pair(engine: &RankingEngine, tags: Vec<Tag>) -> (FoundString, FoundString) {
+    let section = make_section_info(SectionType::StringData);
+    let mut plain = make_found_string(tags, 0.9);
+    let mut referenced = plain.clone().with_referenced(true);
+    engine.calculate_score(&mut plain, Some(&section));
+    engine.calculate_score(&mut referenced, Some(&section));
+    (plain, referenced)
+}
+
+#[test]
+fn referenced_string_scores_exactly_fifty_above_its_unreferenced_twin() {
+    let (plain, referenced) = score_pair(&RankingEngine::new(false), Vec::new());
+
+    assert_eq!(referenced.score - plain.score, 50);
+}
+
+#[test]
+fn referenced_boost_adds_to_tag_boosts() {
+    let (plain, referenced) = score_pair(&RankingEngine::new(false), vec![Tag::Url]);
+    let (untagged, _) = score_pair(&RankingEngine::new(false), Vec::new());
+
+    assert!(plain.score > untagged.score, "the tag boost must apply");
+    assert_eq!(referenced.score - plain.score, 50);
+}
+
+#[test]
+fn referenced_boost_is_reported_in_the_debug_semantic_boost() {
+    let (plain, referenced) = score_pair(&RankingEngine::new(true), vec![Tag::Url]);
+
+    assert_eq!(
+        referenced.semantic_boost.expect("debug field")
+            - plain.semantic_boost.expect("debug field"),
+        50
+    );
+    for string in [&plain, &referenced] {
+        let components = string.section_weight.expect("debug field")
+            + string.semantic_boost.expect("debug field")
+            - string.noise_penalty.expect("debug field");
+        assert_eq!(string.score, components);
+    }
+}
