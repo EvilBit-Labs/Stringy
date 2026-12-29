@@ -134,6 +134,7 @@ tests/fixtures/*
 !tests/fixtures/test_empty.bin
 !tests/fixtures/test_unknown.bin
 .claude.local.md
+docs/plans/**/*.md
 
 # Git worktrees
 .worktrees/
