@@ -82,7 +82,7 @@ Use `std::sync::LazyLock` for compiled regexes. Always use `.expect("descriptive
 ## Development Commands
 
 ```bash
-just gen-fixtures # Generate test fixtures (ELF/PE/Mach-O via Zig cross-compilation)
+just gen-fixtures # Regenerate the committed test fixtures (ELF/PE/Mach-O via Zig cross-compilation)
 just check      # Pre-commit: fmt + lint + test
 just test       # Run tests with nextest
 just lint       # Full lint suite
@@ -105,7 +105,7 @@ just format     # Format all (Rust, JSON, YAML, Markdown, Justfile)
 - Use `insta` for snapshot testing
 - Binary fixtures in `tests/fixtures/`
 - Integration tests use two naming patterns: `integration_*.rs` (CLI and format tests) and `test_*.rs` (extraction and filter tests)
-- Compiled fixtures (ELF, PE, Mach-O) are gitignored -- run `just gen-fixtures` before `just test`
+- Compiled fixtures (ELF, PE, Mach-O) are committed -- run `just gen-fixtures` and commit the result only after changing a fixture source or the Zig version
 - Fixtures are cross-compiled via Zig (managed by mise) -- no Docker required
 - `test_empty.bin` and `test_unknown.bin` are committed (platform-independent)
 - Regenerate snapshots after changing `test_binary.c`: `INSTA_UPDATE=always cargo nextest run`

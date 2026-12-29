@@ -37,7 +37,6 @@ For development and testing, Stringy uses [just](https://just.systems/) and [mis
 git clone https://github.com/EvilBit-Labs/Stringy
 cd Stringy
 just setup         # Install tools and components
-just gen-fixtures  # Generate test fixtures (requires Zig via mise)
 just test          # Run tests
 ```
 

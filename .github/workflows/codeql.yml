@@ -14,6 +14,12 @@ permissions:
   actions: read
   security-events: write
 
+# Serialize mise installs. `cargo:*` tools whose prebuilt artifact is missing fall back to
+# `cargo install`, which drives rustup against the runner image's ambient toolchain; running
+# several of those at once corrupts it.
+env:
+  MISE_JOBS: 1
+
 jobs:
   analyze:
     name: CodeQL Analyze
@@ -24,7 +30,6 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: rust
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
