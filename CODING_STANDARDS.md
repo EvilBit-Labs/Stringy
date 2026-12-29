@@ -18,7 +18,7 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 ## Classification and extraction
 
 - A classifier follows the real semantics of what it matches: case-insensitive where the platform is, prefix versus substring as the format defines, real top-level domains, and bytes in code sections treated as instructions, not text.
-- An option or limit holds on every code path that can produce output: raw mode, direct calls to an extractor, and every string source.
+- An option or limit holds on every code path that can produce output: raw mode, direct calls to an extractor, and every string source. The one existing exception is PE resource strings: they come from parsed structures, so the enabled-encodings, noise and maximum-length gates of byte scanning do not apply to them; the minimum length and the pipeline filters still do.
 
 ## Error handling
 
