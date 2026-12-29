@@ -209,9 +209,7 @@ feedback_sources:
       ack_action: "feedback:ack"
       closeout_action: "feedback:resolved"
       sensitive: false
-      # false until the feedback:ack and feedback:resolved labels exist in the repo:
-      # the sweep adds them with `gh issue edit --add-label`, which fails on a missing label.
-      approved: false
+      approved: true
 
 # Sweep-owned settings.
 # sweep_state_path: docs/feedback-sweep/state.yml   # committed (multi-agent) or /tmp path (solo)
