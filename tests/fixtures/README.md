@@ -37,8 +37,10 @@ This uses Zig (managed by mise) to cross-compile all targets from any host platf
 ### ELF (x86-64)
 
 ```bash
-mise exec -- zig cc -target x86_64-linux-gnu -o tests/fixtures/test_binary_elf tests/fixtures/test_binary.c
+mise exec -- zig cc -target x86_64-linux-gnu -fPIE -pie -o tests/fixtures/test_binary_elf tests/fixtures/test_binary.c
 ```
+
+The ELF is linked position-independent (`-fPIE -pie`) so that it carries relative relocations: the relocation tests need a pointer to a string that the loader has to adjust.
 
 ### PE (x86-64)
 

@@ -179,7 +179,7 @@ bench:
 [group('test')]
 gen-fixtures:
     just ensure-dir tests/fixtures
-    {{ mise_exec }} zig cc -target x86_64-linux-gnu -o tests/fixtures/test_binary_elf tests/fixtures/test_binary.c
+    {{ mise_exec }} zig cc -target x86_64-linux-gnu -fPIE -pie -o tests/fixtures/test_binary_elf tests/fixtures/test_binary.c
     {{ mise_exec }} zig cc -target x86_64-windows-gnu -o tests/fixtures/test_binary_pe.exe tests/fixtures/test_binary.c
     {{ mise_exec }} zig rc /fo tests/fixtures/test_binary_with_resources.res -- tests/fixtures/test_binary_with_resources.rc
     {{ mise_exec }} zig cc -target x86_64-windows-gnu -o tests/fixtures/test_binary_with_resources.exe tests/fixtures/test_binary_with_resources.c tests/fixtures/test_binary_with_resources.res

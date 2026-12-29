@@ -41,28 +41,28 @@ Import 10: mmap64
 Total: 9
 
 Export 1: _start
-  Address: 0x101d9f0
+  Address: 0x1eb80
 
 Export 2: __libc_csu_fini
-  Address: 0x1075230
+  Address: 0x763c0
 
 Export 3: __libc_csu_init
-  Address: 0x10751c0
+  Address: 0x76350
 
 Export 4: main
-  Address: 0x101da90
+  Address: 0x1ec20
 
 Export 5: __data_start
-  Address: 0x10989e0
+  Address: 0x99b80
 
 Export 6: data_start
-  Address: 0x10989e0
+  Address: 0x99b80
 
 Export 7: _IO_stdin_used
-  Address: 0x1001a30
+  Address: 0x2bc0
 
 Export 8: exported_function
-  Address: 0x101da20
+  Address: 0x1ebb0
 
 Export 9: helper_function
-  Address: 0x101da70
+  Address: 0x1ec00
