@@ -19,10 +19,6 @@ env:
   CARGO_TERM_COLOR: always
   CI: true
   GITHUB_ACTIONS: true
-  # mise.toml sets exec_auto_install, so the first `mise exec` in a job would
-  # install every configured tool (several built from source). Each job
-  # installs only what it needs through install_args.
-  MISE_EXEC_AUTO_INSTALL: "false"
 
 jobs:
   quality:
@@ -72,6 +68,9 @@ jobs:
       - name: Check MSRV compliance
         run: cargo check --all-features
 
+  # test, test-cross-platform and coverage let mise-action install every tool
+  # in mise.toml (no install_args), so its cache, keyed on the mise config,
+  # holds them all and `mise exec` has nothing left to install.
   test:
     needs: quality
     runs-on: ubuntu-latest
@@ -80,7 +79,6 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just rust cargo-binstall cargo:cargo-nextest
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -109,7 +107,6 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just rust cargo-binstall cargo:cargo-nextest
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -126,7 +123,6 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just rust cargo-binstall cargo:cargo-llvm-cov
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
