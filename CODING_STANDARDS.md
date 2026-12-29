@@ -29,7 +29,7 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 ## Public API
 
 - A new public struct or enum that may gain fields or variants is `#[non_exhaustive]`. Such a struct provides a constructor and `with_*` builder methods.
-- Code inside the crate builds a `#[non_exhaustive]` struct through its constructor, not a struct literal: a literal bypasses the forward-compatibility guarantee. `GOTCHAS.md` lists the sites to update when a field is added.
+- Code inside the crate builds a `#[non_exhaustive]` struct through its constructor, not a struct literal: a literal bypasses the forward-compatibility guarantee. The exceptions are the type's own constructor, which has to use a literal, and test code. `GOTCHAS.md` lists the sites to update when a field is added.
 - Code outside the crate imports a type from the shallowest path that re-exports it (the crate root or a top-level module), not from a nested submodule. A public pipeline type meant for library users is re-exported from both the pipeline module and the crate root.
 - Exported items have rustdoc comments, with examples where they help.
 

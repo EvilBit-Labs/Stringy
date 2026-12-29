@@ -160,8 +160,8 @@ review_subagents:
     codex:
         model: "gpt-6.1-terra"
         effort: high
-#   claude:
-#     model: sonnet
+#     claude:
+#         model: sonnet
 
 # --- ce-work implementation engine ---
 # Standing preferences for who authors implementation units. Live

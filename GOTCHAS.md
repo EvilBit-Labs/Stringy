@@ -6,7 +6,7 @@ Hard-won lessons, edge cases, and "watch out for" patterns. Organized by domain.
 
 ### `FoundString`
 
-Adding a field to `FoundString` requires updating its constructor and the struct literals in the deduplication tests (`extraction/dedup/tests/`). Search for an adjacent field (e.g., `noise_penalty: None,`) to find all sites. Prefer using `FoundString::new()` + builder methods over struct literals where possible.
+Adding a field to `FoundString` requires updating its constructor and the struct literals in the deduplication tests (`extraction/dedup/tests/`). Search for an adjacent field (e.g., `noise_penalty: None,`) to find all sites. Outside test code, build a `FoundString` with `FoundString::new()` + builder methods, never a struct literal (`CODING_STANDARDS.md`, Public API); in tests the constructor is still preferred.
 
 ### `SectionInfo`
 

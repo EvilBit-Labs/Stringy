@@ -166,7 +166,7 @@ reviews:
     - path: "*.md"
       instructions: |-
         Review documentation for:
-        - ASCII only - no emojis, em-dashes, or Unicode punctuation
+        - ASCII only - no emojis, em-dashes, or Unicode punctuation, except when the text is explicitly about Unicode strings or emojis
         - Accuracy with current implementation
         - Clear examples that work
         - Proper markdown formatting
@@ -486,7 +486,7 @@ code_generation:
           - Add # Panics section if the function can panic
           - Use backticks for code references
           - Reference related items with [links]
-          - ASCII only - no emojis or Unicode punctuation
+          - ASCII only - no emojis or Unicode punctuation, except when explicitly testing or working with Unicode strings or emojis
 
 # =============================================================================
 # ISSUE ENRICHMENT CONFIGURATION
