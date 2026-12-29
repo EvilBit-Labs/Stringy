@@ -138,6 +138,7 @@ tests/fixtures/*
 !tests/fixtures/test_binary_with_resources.exe
 !tests/fixtures/test_binary_macho
 .claude.local.md
+docs/plans/**/*.md
 
 # Git worktrees
 .worktrees/
