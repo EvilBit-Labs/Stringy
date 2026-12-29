@@ -315,12 +315,26 @@ impl ContainerParser for ElfParser {
             Object::Elf(elf) => elf,
             _ => return Err(StringyError::ParseError("Not an ELF file".to_string())),
         };
-        self.parse_from(&elf)
+        self.parse_with_data(&elf, data)
     }
 }
 
 impl ElfParser {
+    /// Like [`Self::parse_from`], and also collects relocation targets, which
+    /// need the file bytes for REL-style entries.
+    pub(crate) fn parse_with_data(
+        &self,
+        elf: &goblin::elf::Elf,
+        data: &[u8],
+    ) -> Result<ContainerInfo> {
+        Ok(self
+            .parse_from(elf)?
+            .with_relocation_targets(super::relocations::elf_targets(elf, data)))
+    }
+
     /// Parse from an already-parsed goblin Elf object (avoids double-parse).
+    ///
+    /// This entry point has no file bytes, so it reports no relocation targets.
     pub fn parse_from(&self, elf: &goblin::elf::Elf) -> Result<ContainerInfo> {
         let mut sections = Vec::new();
 
@@ -355,6 +369,10 @@ impl ElfParser {
                 )
                 .with_writable(
                     section.sh_flags & (goblin::elf::section_header::SHF_WRITE as u64) != 0,
+                )
+                .with_loaded_data(
+                    section.sh_type != goblin::elf::section_header::SHT_NOBITS
+                        && section.sh_flags & (goblin::elf::section_header::SHF_ALLOC as u64) != 0,
                 ),
             );
         }

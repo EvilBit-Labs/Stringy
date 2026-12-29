@@ -11,6 +11,7 @@ use goblin::Object;
 pub mod elf;
 pub mod macho;
 pub mod pe;
+pub(crate) mod relocations;
 
 // Re-export parsers for easier access
 pub use elf::ElfParser;

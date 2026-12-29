@@ -192,7 +192,7 @@ fn parse_container(data: &[u8]) -> ContainerInfo {
     };
 
     let result = match parsed {
-        Object::Elf(elf) => ElfParser::new().parse_from(&elf),
+        Object::Elf(elf) => ElfParser::new().parse_with_data(&elf, data),
         Object::PE(pe) => PeParser::new().parse_from(&pe, data),
         Object::Mach(mach) => MachoParser::new().parse_from(&mach, data),
         _ => {

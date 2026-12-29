@@ -1,0 +1,150 @@
+//! Tests for relocation target collection
+
+use super::*;
+use crate::container::{ContainerParser, ElfParser};
+use goblin::Object;
+
+const FIXTURE_URL: &[u8] = b"https://github.com/EvilBit-Labs/Stringy";
+
+fn read_fixture(name: &str) -> Vec<u8> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(&path).unwrap_or_else(|e| panic!("failed to read {path}: {e}"))
+}
+
+/// File offset of the first occurrence of `needle`.
+fn find_offset(data: &[u8], needle: &[u8]) -> u64 {
+    data.windows(needle.len())
+        .position(|window| window == needle)
+        .expect("fixture must contain the needle") as u64
+}
+
+/// Address of the string at `file_offset`, from the parsed section table.
+fn address_of(info: &crate::types::ContainerInfo, file_offset: u64) -> u64 {
+    info.sections
+        .iter()
+        .filter(|s| s.has_loaded_data)
+        .find(|s| (s.offset..s.offset + s.size).contains(&file_offset))
+        .and_then(|s| Some(s.rva? + (file_offset - s.offset)))
+        .expect("offset must fall in a loaded section with an address")
+}
+
+fn has_loaded_data(info: &crate::types::ContainerInfo, name: &str) -> bool {
+    info.sections
+        .iter()
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("section {name} must exist"))
+        .has_loaded_data
+}
+
+#[test]
+fn read_pointer_reads_both_widths_and_byte_orders() {
+    let data = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
+
+    assert_eq!(
+        read_pointer(&data, 0, true, true),
+        Some(0x8877_6655_4433_2211)
+    );
+    assert_eq!(
+        read_pointer(&data, 0, true, false),
+        Some(0x1122_3344_5566_7788)
+    );
+    assert_eq!(read_pointer(&data, 4, false, true), Some(0x8877_6655));
+    assert_eq!(read_pointer(&data, 4, false, false), Some(0x5566_7788));
+}
+
+#[test]
+fn read_pointer_rejects_reads_past_the_end() {
+    let data = [0u8; 8];
+
+    assert_eq!(read_pointer(&data, 1, true, true), None);
+    assert_eq!(read_pointer(&data, 5, false, true), None);
+    assert_eq!(read_pointer(&data, u64::MAX, false, true), None);
+}
+
+#[test]
+fn rela_entry_targets_its_addend_without_reading_the_slot() {
+    let entries = [(0x4000, Some(0x1234))].into_iter();
+
+    let targets = relative_targets(entries, |_| panic!("RELA must not read the slot"));
+
+    assert_eq!(targets, vec![0x1234]);
+}
+
+#[test]
+fn rel_entry_with_unreadable_slot_is_skipped_and_the_rest_are_kept() {
+    let entries = [(0x4000, None), (0x9999_0000, None), (0x4008, None)].into_iter();
+
+    let targets = relative_targets(entries, |slot| match slot {
+        0x4000 => Some(0x1000),
+        0x4008 => Some(0x2000),
+        _ => None,
+    });
+
+    assert_eq!(targets, vec![0x1000, 0x2000]);
+}
+
+#[test]
+fn negative_rela_addend_contributes_no_target() {
+    let targets = relative_targets([(0x4000, Some(-8))].into_iter(), |_| None);
+
+    assert!(targets.is_empty());
+}
+
+#[test]
+fn elf_fixture_targets_include_the_url_string_address() {
+    let data = read_fixture("test_binary_elf");
+    let info = ElfParser::new().parse(&data).expect("fixture must parse");
+
+    let url_address = address_of(&info, find_offset(&data, FIXTURE_URL));
+
+    assert!(info.relocation_targets.contains(&url_address));
+}
+
+#[test]
+fn elf_import_slot_relocations_contribute_no_targets() {
+    let data = read_fixture("test_binary_elf");
+    let Object::Elf(elf) = Object::parse(&data).expect("fixture must parse") else {
+        panic!("fixture must be an ELF");
+    };
+    let relative_count = elf
+        .dynrelas
+        .iter()
+        .filter(|r| r.r_type == R_X86_64_RELATIVE)
+        .count();
+    assert!(relative_count < elf.dynrelas.len() + elf.pltrelocs.len());
+
+    let targets = elf_targets(&elf, &data);
+
+    assert_eq!(targets.len(), relative_count);
+}
+
+#[test]
+fn elf_without_dynamic_relocations_yields_no_targets() {
+    // A bare 64-bit little-endian x86-64 ELF header with no tables at all.
+    let mut data = vec![0u8; 64];
+    data[..7].copy_from_slice(&[0x7f, b'E', b'L', b'F', 2, 1, 1]);
+    data[16] = 2; // ET_EXEC
+    data[18] = 62; // EM_X86_64
+    data[20] = 1; // EV_CURRENT
+    data[52] = 64; // e_ehsize
+    data[54] = 56; // e_phentsize
+    data[58] = 64; // e_shentsize
+
+    let info = ElfParser::new()
+        .parse(&data)
+        .expect("bare header must parse");
+
+    assert!(info.relocation_targets.is_empty());
+}
+
+#[test]
+fn elf_sections_without_file_bytes_or_mapping_are_not_loaded_data() {
+    let data = read_fixture("test_binary_elf");
+
+    let info = ElfParser::new().parse(&data).expect("fixture must parse");
+
+    assert!(!has_loaded_data(&info, ".tbss"));
+    assert!(!has_loaded_data(&info, ".bss"));
+    assert!(!has_loaded_data(&info, ".comment"));
+    assert!(has_loaded_data(&info, ".rodata"));
+}

@@ -1,0 +1,89 @@
+//! Relocation target collection
+//!
+//! A relocation that the loader applies to an absolute pointer names the
+//! pointer's slot. The address the slot holds is what the pointer refers to,
+//! so that address (the "target") is what gets matched against string
+//! addresses. Each collector here returns targets in the unit
+//! [`crate::types::FoundString::rva`] uses for its format.
+//!
+//! Collection is best effort: anything missing, truncated or out of bounds is
+//! skipped and whatever was read is returned.
+
+use goblin::elf::Elf;
+use goblin::elf::header::{EM_386, EM_AARCH64, EM_ARM, EM_X86_64};
+use goblin::elf::program_header::PT_LOAD;
+use goblin::elf::reloc::{R_386_RELATIVE, R_AARCH64_RELATIVE, R_ARM_RELATIVE, R_X86_64_RELATIVE};
+
+/// Reads one pointer-sized value from `data` at `offset`.
+fn read_pointer(data: &[u8], offset: u64, is_64: bool, little_endian: bool) -> Option<u64> {
+    let start = usize::try_from(offset).ok()?;
+    let width = if is_64 { 8 } else { 4 };
+    let bytes = data.get(start..start.checked_add(width)?)?;
+    let mut buf = [0u8; 8];
+    if little_endian {
+        buf[..width].copy_from_slice(bytes);
+        Some(u64::from_le_bytes(buf))
+    } else {
+        buf[8 - width..].copy_from_slice(bytes);
+        Some(u64::from_be_bytes(buf))
+    }
+}
+
+/// Resolves relative relocations to their targets.
+///
+/// Each entry is a slot address and, for RELA, the addend. A RELA target is
+/// the addend itself; a REL target is whatever `read_slot` finds in the slot.
+fn relative_targets(
+    entries: impl Iterator<Item = (u64, Option<i64>)>,
+    read_slot: impl Fn(u64) -> Option<u64>,
+) -> Vec<u64> {
+    entries
+        .filter_map(|(slot, addend)| match addend {
+            Some(addend) => u64::try_from(addend).ok(),
+            None => read_slot(slot),
+        })
+        .collect()
+}
+
+/// The relative relocation type for an ELF machine, if this module reads it.
+fn elf_relative_type(machine: u16) -> Option<u32> {
+    match machine {
+        EM_X86_64 => Some(R_X86_64_RELATIVE),
+        EM_386 => Some(R_386_RELATIVE),
+        EM_AARCH64 => Some(R_AARCH64_RELATIVE),
+        EM_ARM => Some(R_ARM_RELATIVE),
+        _ => None,
+    }
+}
+
+/// Maps an ELF virtual address to a file offset through the loadable segments.
+fn elf_file_offset(elf: &Elf, address: u64) -> Option<u64> {
+    elf.program_headers
+        .iter()
+        .filter(|ph| ph.p_type == PT_LOAD)
+        .find_map(|ph| {
+            let delta = address.checked_sub(ph.p_vaddr)?;
+            (delta < ph.p_filesz).then(|| ph.p_offset.checked_add(delta))?
+        })
+}
+
+/// Collects the virtual addresses that an ELF's relative dynamic relocations
+/// point at.
+pub(crate) fn elf_targets(elf: &Elf, data: &[u8]) -> Vec<u64> {
+    let Some(relative_type) = elf_relative_type(elf.header.e_machine) else {
+        return Vec::new();
+    };
+    let entries = elf
+        .dynrelas
+        .iter()
+        .chain(elf.dynrels.iter())
+        .filter(|reloc| reloc.r_type == relative_type)
+        .map(|reloc| (reloc.r_offset, reloc.r_addend));
+    relative_targets(entries, |slot| {
+        let offset = elf_file_offset(elf, slot)?;
+        read_pointer(data, offset, elf.is_64, elf.little_endian)
+    })
+}
+
+#[cfg(test)]
+mod tests;
