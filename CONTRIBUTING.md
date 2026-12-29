@@ -16,9 +16,9 @@ By participating in this project you agree to abide by our [Code of Conduct](COD
 
 ## Development setup
 
-Stringy uses Rust 2024 (MSRV 1.91+, see `rust-toolchain.toml`). We also use just for common tasks.
+Stringy uses Rust 2024 (MSRV 1.91, set in `Cargo.toml`; the pinned toolchain is in `rust-toolchain.toml`). We also use just for common tasks.
 
-The fastest way to get a working environment from a fresh clone is `./setup.sh`, which installs the pinned toolchain via [mise](https://mise.jdx.dev) and builds the test fixtures. It requires mise to be installed first and prints instructions if it is missing.
+The fastest way to get a working environment from a fresh clone is `./setup.sh`, which installs the pinned toolchain via [mise](https://mise.jdx.dev). The compiled test fixtures are committed, so there is no fixture build step. It requires mise to be installed first and prints instructions if it is missing.
 
 Recommended workflow:
 
@@ -34,16 +34,12 @@ If you do not use just, the critical requirement is that:
 
 ## Coding standards
 
-These rules are enforced by CI:
+These rules are enforced by the compiler and CI:
 
 - No unsafe code (`#![forbid(unsafe_code)]`)
 - Zero warnings (`clippy -D warnings`)
-- ASCII only in code and documentation, unless explicitly working with Unicode handling
-- Keep files under 500-600 lines; split when needed
-- No blanket `#[allow]` on modules or files
-- No async; this is a synchronous CLI tool
 
-Use thiserror for structured errors and include context (offsets, section names, file paths) when relevant.
+Every other rule has no automated check and is enforced in review. Those rules, including ASCII-only text, the 500-line file limit, justified `#[allow]` and no async, are in [CODING_STANDARDS.md](CODING_STANDARDS.md). Review policy is in [REVIEW.md](REVIEW.md).
 
 ## Project-specific guidance
 
@@ -60,9 +56,7 @@ Key patterns:
 
 - Section weights: add new section weights in `container/*.rs` using existing match patterns. Higher weight means more likely to contain useful strings.
 - Semantic tags: add new Tag variants in `types/mod.rs`, implement detection in `classification/`, and update any tag merging logic if needed.
-- Deduplication: preserve all occurrences and merge tags across occurrences in `extraction/dedup.rs`.
-- Public structs: keep public API structs non_exhaustive and provide explicit constructors.
-- Imports: prefer `stringy::extraction` or `stringy::types`. Do not import deeply nested paths.
+- Deduplication: preserve all occurrences and merge tags across occurrences in `extraction/dedup/`.
 
 ## Tests
 

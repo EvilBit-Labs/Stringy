@@ -29,7 +29,7 @@ cargo build --release
 ./target/release/stringy --help
 ```
 
-For a full development environment (pinned toolchain plus test fixtures), run `./setup.sh`, which bootstraps everything via [mise](https://mise.jdx.dev). See [CONTRIBUTING.md] for details.
+For a full development environment (pinned toolchain), run `./setup.sh`, which bootstraps everything via [mise](https://mise.jdx.dev). See [CONTRIBUTING.md] for details.
 
 ### Basic Usage
 

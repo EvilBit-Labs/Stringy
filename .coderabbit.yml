@@ -64,7 +64,7 @@ reviews:
     - path: "src/lib.rs"
       instructions: |-
         This is the library entry point with module declarations and re-exports. Review for:
-        - #![forbid(unsafe_code)] and #![deny(warnings)] are present
+        - #![forbid(unsafe_code)] is present
         - Public re-exports are ergonomic (import from stringy::types, not deeply nested)
         - Module organization matches the data flow pipeline
         - No unnecessary public exports
@@ -74,18 +74,8 @@ reviews:
         This is the CLI entry point using clap derive macros. Review for:
         - Correct use of clap attributes (#[arg], #[command])
         - Help text is clear and actionable
-        - Error handling uses Box<dyn std::error::Error> or StringyError
+        - Error handling returns StringyError, which carries the typed exit code
         - Pipeline integration: format detection -> parsing -> extraction -> classification -> output
-
-    - path: "src/types.rs"
-      instructions: |-
-        This file defines core data structures. Review for:
-        - All public structs use #[non_exhaustive] with explicit constructors
-        - Tag enum covers all semantic classification types
-        - StringyError uses thiserror with descriptive messages and context
-        - Encoding, BinaryFormat, SectionType, StringSource enums are complete
-        - FoundString and ContainerInfo have all necessary metadata fields
-        - All structs derive appropriate traits (Debug, Clone, Serialize, Deserialize)
 
     # -------------------------------------------------------------------------
     # Container Module - Binary Format Parsing
@@ -98,88 +88,16 @@ reviews:
         - create_parser() returns appropriate parser for each format
         - Error handling uses StringyError variants
 
-    - path: "src/container/elf.rs"
-      instructions: |-
-        This file implements ELF binary parsing via goblin. Review for:
-        - Section weight system (1.0-10.0) follows established patterns:
-          - .rodata: 10.0, .comment/.note: 9.0, .dynstr/.strtab: 8.0
-          - .data.rel.ro: 7.0, .data: 5.0
-        - Import/export extraction from symbol tables
-        - SectionType classification is accurate
-        - Error context includes section names and offsets
-
-    - path: "src/container/pe.rs"
-      instructions: |-
-        This file implements PE binary parsing via goblin. Review for:
-        - Section weight system follows established patterns:
-          - .rdata: 10.0, .rsrc: 9.0, .data (by permissions): 5.0-7.0, .text: 3.0
-        - Import/export extraction from PE tables
-        - Resource section handling coordinates with pe_resources.rs
-        - Windows-specific characteristics are handled
-
-    - path: "src/container/macho.rs"
-      instructions: |-
-        This file implements Mach-O binary parsing via goblin. Review for:
-        - Segment/section weight system follows established patterns:
-          - __TEXT,__cstring: 10.0, __TEXT,__const: 9.0
-          - __DATA_CONST: 7.0, __DATA,__data: 5.0
-        - Load command processing
-        - Universal binary (fat) handling if applicable
-        - Import/export extraction from symbol tables
-
     # -------------------------------------------------------------------------
     # Extraction Module - String Extraction
     # -------------------------------------------------------------------------
     - path: "src/extraction/mod.rs"
       instructions: |-
-        This file defines the StringExtractor trait and BasicExtractor. Review for:
-        - StringExtractor trait signature: extract(&self, data, info) -> Vec<FoundString>
+        This file re-exports the StringExtractor trait and BasicExtractor (defined in traits.rs). Review for:
+        - StringExtractor trait signature: extract(&self, data, container_info, config) -> Result<Vec<FoundString>>
         - BasicExtractor combines ASCII, UTF-16, and filter configs
         - Per-section extraction respects section weights
         - Proper coordination between extraction components
-
-    - path: "src/extraction/ascii.rs"
-      instructions: |-
-        This file handles ASCII/UTF-8 string extraction. Review for:
-        - AsciiExtractionConfig has sensible defaults (min_length: 4, max_length: 1024)
-        - UTF-8 validation is correct
-        - Confidence scoring logic is sound
-        - Performance for large binaries
-
-    - path: "src/extraction/utf16.rs"
-      instructions: |-
-        This file handles UTF-16LE/BE string extraction. Review for:
-        - Both little-endian and big-endian support
-        - BOM detection and handling
-        - Confidence scoring distinguishes real UTF-16 from garbage
-        - Null-interleaved ASCII detection
-        - Performance considerations
-
-    - path: "src/extraction/dedup.rs"
-      instructions: |-
-        This file handles string deduplication with occurrence tracking. Review for:
-        - Grouping by (text, encoding) tuple
-        - All occurrences are preserved with metadata
-        - Tag merging uses HashSet union
-        - Score formula: base + occurrence_bonus + cross_section_bonus + multi_source_bonus + confidence_boost
-        - No data loss during deduplication
-
-    - path: "src/extraction/pe_resources.rs"
-      instructions: |-
-        This file extracts PE resources using pelite. Review for:
-        - VERSIONINFO parsing and string extraction
-        - STRINGTABLE resource handling
-        - MANIFEST XML parsing
-        - Resource metadata capture (type, language, size)
-        - Error handling for malformed resources
-
-    - path: "src/extraction/filters.rs"
-      instructions: |-
-        This file implements noise filtering to reduce false positives. Review for:
-        - Filter criteria are well-justified
-        - Entropy-based filtering uses appropriate thresholds
-        - No legitimate strings are filtered incorrectly
-        - FilterConfig is configurable
 
     - path: "src/extraction/config.rs"
       instructions: |-
@@ -197,21 +115,6 @@ reviews:
         This file exports the classification module. Review for:
         - SemanticClassifier is publicly exported
         - Module organization is clean
-
-    - path: "src/classification/semantic.rs"
-      instructions: |-
-        This file implements semantic classification with regex patterns. Review for:
-        - Regex patterns use lazy_static! for caching
-        - URL pattern handles safe characters correctly
-        - Domain validation includes TLD checking
-        - IPv4/IPv6 uses regex pre-filter + std::net::IpAddr validation
-        - POSIX paths: absolute paths starting with /
-        - Windows paths: drive letter + backslash, no consecutive backslashes
-        - UNC paths: \\server\share format
-        - Registry paths: HKEY_* and HK* abbreviations
-        - False positive reduction logic is sound
-        - No catastrophic backtracking in regex patterns
-        - classify() method returns Vec<Tag>
 
     # -------------------------------------------------------------------------
     # Output Module - Formatters
@@ -254,16 +157,16 @@ reviews:
       instructions: |-
         Review Cargo.toml changes for:
         - Version bumps follow semver
-        - Edition is 2024, MSRV is 1.85+
+        - Edition is 2024, MSRV is 1.91
         - New dependencies are necessary and well-maintained
-        - Core deps: goblin, pelite, clap, regex, lazy_static, serde, thiserror
-        - Dev deps: criterion, insta, tempfile
+        - Core deps: goblin, pelite, clap, regex, serde, thiserror, tempfile
+        - Dev deps: criterion, insta
         - No unnecessary feature flags
 
     - path: "*.md"
       instructions: |-
         Review documentation for:
-        - ASCII only - no emojis, em-dashes, or Unicode punctuation
+        - ASCII only - no emojis, em-dashes, or Unicode punctuation, except when the text is explicitly about Unicode strings or emojis
         - Accuracy with current implementation
         - Clear examples that work
         - Proper markdown formatting
@@ -312,6 +215,8 @@ reviews:
       requirements: |-
         PR titles must follow Conventional Commits format:
         <type>(<scope>): <description>
+        The scope is optional: a change that fits no listed scope, such as
+        repository-wide docs, uses <type>: <description>.
 
         Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore
         Scopes: container, extraction, classification, output, types, cli, deps, release
@@ -527,9 +432,10 @@ knowledge_base:
     filePatterns:
       - "AGENTS.md"
       - "CLAUDE.md"
-      - ".github/copilot-instructions.md"
       - "README.md"
-      - "codebase_analysis.md"
+      - "CODING_STANDARDS.md"
+      - "REVIEW.md"
+      - "GOTCHAS.md"
 
   learnings:
     scope: "local"
@@ -582,7 +488,7 @@ code_generation:
           - Add # Panics section if the function can panic
           - Use backticks for code references
           - Reference related items with [links]
-          - ASCII only - no emojis or Unicode punctuation
+          - ASCII only - no emojis or Unicode punctuation, except when explicitly testing or working with Unicode strings or emojis
 
 # =============================================================================
 # ISSUE ENRICHMENT CONFIGURATION

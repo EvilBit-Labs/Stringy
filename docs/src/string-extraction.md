@@ -5,7 +5,7 @@ Stringy's string extraction engine is designed to find meaningful strings while 
 ## Extraction Pipeline
 
 ```text
-Binary Data → Section Analysis → Encoding Detection → String Scanning → Deduplication → Classification
+Binary Data -> Section Analysis -> Encoding Detection -> String Scanning -> Deduplication -> Classification
 ```
 
 ## Encoding Support
@@ -315,9 +315,9 @@ UTF-16 extraction uses advanced confidence scoring to detect false positives fro
 **Confidence Formula**:
 
 ```
-confidence = (valid_unicode_weight × valid_ratio)
-           + (printable_weight × printable_ratio)
-           + (ascii_weight × ascii_ratio)
+confidence = (valid_unicode_weight * valid_ratio)
+           + (printable_weight * printable_ratio)
+           + (ascii_weight * ascii_ratio)
            - (null_pattern_penalty)
            - (invalid_range_penalty)
 ```
@@ -598,10 +598,8 @@ Parallel processing is not yet implemented. Section extraction currently runs se
 Pattern matching uses cached regex compilation:
 
 ```text
-lazy_static! {
-    static ref URL_REGEX: Regex = Regex::new(r"https?://[^\s]+").unwrap();
-    static ref GUID_REGEX: Regex = Regex::new(r"\{[0-9a-fA-F-]{36}\}").unwrap();
-}
+static URL_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"https?://[^\s]+").expect("Invalid URL regex"));
 ```
 
 ## Quality Assurance

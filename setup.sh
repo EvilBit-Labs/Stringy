@@ -4,7 +4,8 @@
 #
 # Stringy manages its entire toolchain (Rust, Zig, just, and friends) with mise.
 # This script is a thin wrapper around that flow: it verifies mise is present,
-# installs the pinned tools, and builds the test fixtures so `just test` works.
+# and installs the pinned tools. The compiled test fixtures are committed, so
+# `just test` works without a fixture build step.
 #
 # It intentionally does NOT pipe a remote installer into your shell. If mise is
 # missing, it prints the official install instructions and exits.
@@ -38,9 +39,6 @@ fi
 echo "==> Installing pinned toolchain via mise"
 mise trust
 mise install
-
-echo "==> Generating test fixtures (cross-compiled via Zig)"
-mise exec -- just gen-fixtures
 
 cat <<'EOF'
 

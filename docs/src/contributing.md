@@ -54,9 +54,10 @@ src/
 |   +-- error.rs         # StringyError enum, Result alias
 +-- container/
 |   +-- mod.rs           # Format detection, ContainerParser trait
-|   +-- elf.rs           # ELF parser
-|   +-- pe.rs            # PE parser
-|   +-- macho.rs         # Mach-O parser
+|   +-- elf/             # ELF parser
+|   +-- pe/              # PE parser
+|   +-- macho/           # Mach-O parser
+|   +-- relocations/     # Addresses that relocated pointers target
 +-- extraction/
 |   +-- mod.rs           # Extraction orchestration
 |   +-- ascii/           # ASCII/UTF-8 extraction
@@ -67,8 +68,8 @@ src/
 +-- classification/
 |   +-- mod.rs           # Classification framework
 |   +-- patterns/        # Regex-based pattern matching
-|   +-- symbols.rs       # Symbol processing and demangling
-|   +-- ranking.rs       # Scoring algorithm
+|   +-- symbols/         # Symbol processing and demangling
+|   +-- ranking/         # Scoring algorithm
 +-- output/
 |   +-- mod.rs           # OutputFormat, OutputMetadata, dispatch
 |   +-- json.rs          # JSONL format
@@ -88,7 +89,7 @@ tests/
 +-- integration_macho.rs         # Mach-O-specific tests
 +-- integration_extraction.rs    # Extraction tests
 +-- integration_flows_1_5.rs     # End-to-end flow tests (1-5)
-+-- integration_flows_6_8.rs     # End-to-end flow tests (6-8)
++-- integration_flows_6_7.rs     # End-to-end flow tests (6-7)
 +-- ... (additional test files)
 +-- fixtures/                    # Test binary files (flat structure)
 +-- snapshots/                   # Insta snapshot files
