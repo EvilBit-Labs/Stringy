@@ -20,6 +20,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Serialize mise installs. `cargo:*` tools whose prebuilt artifact is missing fall back to
+# `cargo install`, which drives rustup against the runner image's ambient toolchain; running
+# several of those at once corrupts it.
+env:
+  MISE_JOBS: 1
+
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -29,7 +35,6 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just rust cargo-binstall cargo:cargo-deny cargo:cargo-outdated cargo:cargo-dist
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
 

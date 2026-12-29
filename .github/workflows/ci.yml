@@ -19,7 +19,13 @@ env:
   CARGO_TERM_COLOR: always
   CI: true
   GITHUB_ACTIONS: true
+  # Serialize mise installs: parallel `cargo install` fallbacks for `cargo:*`
+  # tools corrupt the runner's ambient rustup toolchain (see docs.yml).
+  MISE_JOBS: 1
 
+# No mise-action step in any workflow passes install_args: each installs every
+# tool in mise.toml, so they all share one cache per runner image (keyed on
+# the mise config) and `mise exec` has nothing left to install.
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -28,7 +34,6 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: rust
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -68,9 +73,6 @@ jobs:
       - name: Check MSRV compliance
         run: cargo check --all-features
 
-  # test, test-cross-platform and coverage let mise-action install every tool
-  # in mise.toml (no install_args), so its cache, keyed on the mise config,
-  # holds them all and `mise exec` has nothing left to install.
   test:
     needs: quality
     runs-on: ubuntu-latest
