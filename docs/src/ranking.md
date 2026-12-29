@@ -51,9 +51,9 @@ A string is *referenced* when a relocated data pointer in the binary points at i
 
 A referenced string receives a fixed boost of 50, the same as the default URL tag boost, on top of any tag boosts. With `--debug` the 50 is included in `semantic_boost`, and JSON output marks the string with `"referenced": true` (see [Output Formats](./output-formats.md)).
 
-A string that is **not** marked may still be used. Code usually reaches a string with an instruction-relative address, which leaves no relocation, so only strings held through a pointer in data (a pointer table, a global `const char *`, a struct field) are found this way. These inputs produce few or no referenced strings:
+A string that is **not** marked may still be used. Code usually reaches a string with an instruction-relative address, which leaves no relocation, so only strings held through a pointer in data (a pointer table, a global `const char *`, a struct field) are found this way. Only the relocation forms listed under [Binary Formats](./binary-formats.md#referenced-strings) are read, so these inputs produce few or no referenced strings:
 
-- Executables that are not position-independent
+- Executables with no relocation table, which is most that are not position-independent
 - ELF binaries that pack their relative relocations (`DT_RELR`), common on current Linux distributions: most pointers are missed
 - ELF binaries for machines other than x86-64, x86, AArch64 and ARM
 - Mach-O binaries that use chained fixups (`LC_DYLD_CHAINED_FIXUPS`), common on current arm64 macOS
@@ -61,7 +61,7 @@ A string that is **not** marked may still be used. Code usually reaches a string
 - ELF object files (`.o`) and unrecognized formats
 - Anything run with `--raw`
 
-Bytes in code sections are never marked, even when a pointer targets them: such pointers lead to functions, not text. When the same text appears at more than one address, a pointer at any copy marks the string.
+Bytes in code sections are never marked, even when a pointer targets them: such pointers usually lead to functions. This is a limitation for the rare binary that stores text in a code section. When the same text appears at more than one address, a pointer at any copy marks the string.
 
 If relocation data is malformed or cut short, Stringy keeps what it read and prints a warning to stderr, since some strings may be missing the mark.
 

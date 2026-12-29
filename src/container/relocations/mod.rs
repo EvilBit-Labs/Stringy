@@ -93,12 +93,31 @@ struct Extent {
 /// Sorted by start address so each lookup is a binary search: section and
 /// segment counts come from the file, and so does the number of slots looked
 /// up.
-struct Extents(Vec<Extent>);
+pub(crate) struct Extents(Vec<Extent>);
 
 impl Extents {
+    /// Sorts the ranges and clips each to the part no lower-starting range
+    /// already covers, so the result is disjoint and a lookup is exact even
+    /// when a malformed file declares overlapping ranges.
     fn new(mut ranges: Vec<Extent>) -> Self {
-        ranges.sort_unstable_by_key(|extent| extent.start);
-        Self(ranges)
+        ranges.sort_by_key(|extent| extent.start);
+        let mut covered_until = 0u64;
+        let mut disjoint = Vec::with_capacity(ranges.len());
+        for extent in ranges {
+            let end = extent.start.saturating_add(extent.len);
+            let clip = covered_until.saturating_sub(extent.start).min(extent.len);
+            if let Some(file_offset) = extent.file_offset.checked_add(clip)
+                && clip < extent.len
+            {
+                disjoint.push(Extent {
+                    start: extent.start + clip,
+                    len: extent.len - clip,
+                    file_offset,
+                });
+            }
+            covered_until = covered_until.max(end);
+        }
+        Self(disjoint)
     }
 
     /// File offset of the `width`-byte slot at `address`.
@@ -106,10 +125,7 @@ impl Extents {
     /// `None` unless the whole slot lies inside one range: a slot that
     /// straddles the end would take its high bytes from whatever follows in
     /// the file and yield a wrong address instead of none.
-    // shortcut: only the nearest range starting at or below the address is
-    // checked, so overlapping ranges (malformed input) can miss a slot;
-    // upgrade to an interval structure if that ever matters.
-    fn file_offset(&self, address: u64, width: u64) -> Option<u64> {
+    pub(crate) fn file_offset(&self, address: u64, width: u64) -> Option<u64> {
         let index = self
             .0
             .partition_point(|extent| extent.start <= address)
@@ -123,8 +139,24 @@ impl Extents {
     }
 }
 
+/// The address ranges an ELF's loadable segments occupy in memory, zero-fill
+/// tails included. The file offsets are unused.
+fn elf_memory_extents(elf: &Elf) -> Extents {
+    Extents::new(
+        elf.program_headers
+            .iter()
+            .filter(|ph| ph.p_type == PT_LOAD)
+            .map(|ph| Extent {
+                start: ph.p_vaddr,
+                len: ph.p_memsz,
+                file_offset: 0,
+            })
+            .collect(),
+    )
+}
+
 /// The file-backed ranges of an ELF's loadable segments.
-fn elf_extents(elf: &Elf) -> Extents {
+pub(crate) fn elf_extents(elf: &Elf) -> Extents {
     Extents::new(
         elf.program_headers
             .iter()
@@ -146,15 +178,20 @@ pub(crate) fn elf_targets(elf: &Elf, data: &[u8]) -> Vec<u64> {
     let Some(relative_type) = elf_relative_type(elf.header.e_machine) else {
         return Vec::new();
     };
+    let width = pointer_width(elf.is_64);
+    // A RELA entry's target is its addend, so nothing reads its slot; an
+    // entry whose slot is not in loaded memory is still not a real pointer.
+    let memory = elf_memory_extents(elf);
     let entries = elf
         .dynrelas
         .iter()
         .chain(elf.dynrels.iter())
         .filter(|reloc| reloc.r_type == relative_type)
+        .filter(|reloc| memory.file_offset(reloc.r_offset, width).is_some())
         .map(|reloc| (reloc.r_offset, reloc.r_addend));
     let extents = elf_extents(elf);
     relative_targets(entries, |slot| {
-        let offset = extents.file_offset(slot, pointer_width(elf.is_64))?;
+        let offset = extents.file_offset(slot, width)?;
         read_pointer(data, offset, elf.is_64, elf.little_endian)
     })
 }

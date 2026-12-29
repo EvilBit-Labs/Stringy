@@ -337,6 +337,7 @@ impl ElfParser {
     /// This entry point has no file bytes, so it reports no relocation targets.
     pub fn parse_from(&self, elf: &goblin::elf::Elf) -> Result<ContainerInfo> {
         let mut sections = Vec::new();
+        let segments = super::relocations::elf_extents(elf);
 
         // Process each section
         for (i, section) in elf.section_headers.iter().enumerate() {
@@ -370,9 +371,13 @@ impl ElfParser {
                 .with_writable(
                     section.sh_flags & (goblin::elf::section_header::SHF_WRITE as u64) != 0,
                 )
+                // The header's address is trusted only when a loadable
+                // segment maps the section's file bytes to it.
                 .with_loaded_data(
                     section.sh_type != goblin::elf::section_header::SHT_NOBITS
-                        && section.sh_flags & (goblin::elf::section_header::SHF_ALLOC as u64) != 0,
+                        && section.sh_flags & (goblin::elf::section_header::SHF_ALLOC as u64) != 0
+                        && segments.file_offset(section.sh_addr, section.sh_size)
+                            == Some(section.sh_offset),
                 ),
             );
         }

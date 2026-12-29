@@ -151,24 +151,30 @@ fn rebase_slots(
     (slots, is_complete)
 }
 
-/// The rebase opcode stream of a Mach-O, if it has dyld info.
-fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Option<&'a [u8]> {
-    let info = macho
-        .load_commands
-        .iter()
-        .find_map(|lc| match &lc.command {
-            CommandVariant::DyldInfo(info) | CommandVariant::DyldInfoOnly(info) => Some(info),
-            _ => None,
-        })?;
-    let start = usize::try_from(info.rebase_off).ok()?;
-    let size = usize::try_from(info.rebase_size).ok()?;
-    data.get(start..start.checked_add(size)?)
+/// The rebase opcode stream of a Mach-O: `Ok(None)` when it has none, and
+/// `Err` when its dyld info names a stream that lies outside the file.
+fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Result<Option<&'a [u8]>, ()> {
+    let Some(info) = macho.load_commands.iter().find_map(|lc| match &lc.command {
+        CommandVariant::DyldInfo(info) | CommandVariant::DyldInfoOnly(info) => Some(info),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    if info.rebase_size == 0 {
+        return Ok(None);
+    }
+    let start = usize::try_from(info.rebase_off).map_err(|_| ())?;
+    let size = usize::try_from(info.rebase_size).map_err(|_| ())?;
+    let end = start.checked_add(size).ok_or(())?;
+    data.get(start..end).map(Some).ok_or(())
 }
 
 /// [`macho_targets`] plus whether the rebase stream was read to its end.
 fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, bool) {
-    let Some(ops) = rebase_ops(macho, data) else {
-        return (Vec::new(), true);
+    let ops = match rebase_ops(macho, data) {
+        Ok(Some(ops)) => ops,
+        Ok(None) => return (Vec::new(), true),
+        Err(()) => return (Vec::new(), false),
     };
     let segments: Vec<SegmentExtent> = macho
         .segments

@@ -242,3 +242,15 @@ fn referenced_boost_is_reported_in_the_debug_semantic_boost() {
         assert_eq!(string.score, components);
     }
 }
+
+#[test]
+fn test_referenced_boost_saturates_instead_of_overflowing() {
+    let mut config = RankingConfig::default();
+    config.tag_boosts.insert(Tag::Url, i32::MAX - 20);
+    let engine = RankingEngine::with_config(config, false);
+    let mut found_string = make_found_string(vec![Tag::Url], 1.0).with_referenced(true);
+
+    engine.calculate_score(&mut found_string, None);
+
+    assert_eq!(found_string.score, i32::MAX);
+}

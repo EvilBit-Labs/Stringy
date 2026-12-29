@@ -265,19 +265,22 @@ impl RankingEngine {
             .tags
             .iter()
             .map(|tag| self.config.tag_boosts.get(tag).copied().unwrap_or(0))
-            .sum();
+            .fold(0, i32::saturating_add);
         let referenced_boost = if found_string.referenced {
             REFERENCED_BOOST
         } else {
             0
         };
-        let semantic_boost_score = tag_boost_score + referenced_boost;
+        // Boosts are caller-configurable, so the sums saturate.
+        let semantic_boost_score = tag_boost_score.saturating_add(referenced_boost);
 
         let confidence = found_string.confidence.clamp(0.0, 1.0);
         let penalty_f32 = (1.0 - confidence) * self.config.noise_penalty_multiplier as f32;
         let noise_penalty_score = penalty_f32 as i32;
 
-        let final_score = section_weight_score + semantic_boost_score - noise_penalty_score;
+        let final_score = section_weight_score
+            .saturating_add(semantic_boost_score)
+            .saturating_sub(noise_penalty_score);
         found_string.score = final_score;
 
         if self.debug_mode {

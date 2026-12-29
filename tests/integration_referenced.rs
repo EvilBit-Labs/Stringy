@@ -1,6 +1,8 @@
 //! End-to-end tests for the `referenced` flag in JSON output.
 
 use assert_cmd::{Command, cargo_bin_cmd};
+use goblin::mach::MachO;
+use goblin::mach::load_command::CommandVariant;
 use serde_json::Value;
 
 const FIXTURES: [&str; 3] = [
@@ -36,7 +38,7 @@ fn row_with_text<'a>(rows: &'a [Value], text: &str, fixture: &str) -> &'a Value 
 }
 
 #[test]
-fn string_held_through_a_data_pointer_is_referenced_in_every_format() {
+fn test_string_held_through_a_data_pointer_is_referenced_in_every_format() {
     for fixture in FIXTURES {
         let rows = json_rows(&[fixture, "--json"]);
 
@@ -49,7 +51,7 @@ fn string_held_through_a_data_pointer_is_referenced_in_every_format() {
 /// Pins the limit of relocation evidence: a string that only code addresses
 /// leaves no relocation.
 #[test]
-fn string_addressed_only_by_code_has_no_referenced_key() {
+fn test_string_addressed_only_by_code_has_no_referenced_key() {
     for fixture in FIXTURES {
         let rows = json_rows(&[fixture, "--json"]);
 
@@ -65,7 +67,7 @@ fn string_addressed_only_by_code_has_no_referenced_key() {
 const STRING_SECTIONS: [&str; 3] = [".rodata", ".rdata", "__TEXT,__cstring"];
 
 #[test]
-fn only_section_data_rows_from_string_sections_are_referenced() {
+fn test_only_section_data_rows_from_string_sections_are_referenced() {
     for fixture in FIXTURES {
         let rows = json_rows(&[fixture, "--json"]);
 
@@ -79,18 +81,49 @@ fn only_section_data_rows_from_string_sections_are_referenced() {
     }
 }
 
-#[test]
-fn intact_relocation_data_produces_no_warning() {
-    for fixture in FIXTURES {
-        let assert = stringy().args([fixture, "--json"]).assert().success();
+const RELOCATION_WARNING: &str = "Warning: Mach-O relocation data is malformed or truncated";
 
-        let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+fn stderr_of(path: &str) -> String {
+    let assert = stringy().args([path, "--json"]).assert().success();
+    String::from_utf8_lossy(&assert.get_output().stderr).into_owned()
+}
+
+#[test]
+fn test_intact_relocation_data_produces_no_warning() {
+    for fixture in FIXTURES {
+        let stderr = stderr_of(fixture);
+
         assert!(!stderr.contains("relocation data"), "{fixture}: {stderr}");
     }
 }
 
 #[test]
-fn raw_mode_never_carries_the_referenced_key() {
+fn test_rebase_stream_outside_the_file_warns_and_still_succeeds() {
+    let mut data = std::fs::read("tests/fixtures/test_binary_macho").expect("fixture must exist");
+    let command = MachO::parse(&data, 0)
+        .expect("fixture must parse")
+        .load_commands
+        .iter()
+        .find(|lc| {
+            matches!(
+                lc.command,
+                CommandVariant::DyldInfo(_) | CommandVariant::DyldInfoOnly(_)
+            )
+        })
+        .expect("fixture must have dyld info")
+        .offset;
+    // rebase_off is 8 bytes into the dyld info command.
+    data[command + 8..command + 12].copy_from_slice(&u32::MAX.to_le_bytes());
+    let file = tempfile::NamedTempFile::new().expect("temp file");
+    std::fs::write(file.path(), &data).expect("write patched fixture");
+
+    let stderr = stderr_of(file.path().to_str().expect("UTF-8 temp path"));
+
+    assert!(stderr.contains(RELOCATION_WARNING), "{stderr}");
+}
+
+#[test]
+fn test_raw_mode_never_carries_the_referenced_key() {
     for fixture in FIXTURES {
         let rows = json_rows(&[fixture, "--raw", "--json"]);
 
@@ -99,7 +132,7 @@ fn raw_mode_never_carries_the_referenced_key() {
 }
 
 #[test]
-fn unknown_format_never_carries_the_referenced_key() {
+fn test_unknown_format_never_carries_the_referenced_key() {
     let rows = json_rows(&["tests/fixtures/test_unknown.bin", "--json"]);
 
     assert!(rows.iter().all(|row| row.get("referenced").is_none()));

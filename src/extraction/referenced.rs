@@ -67,24 +67,24 @@ mod tests {
     }
 
     #[test]
-    fn string_whose_address_equals_a_target_is_flagged() {
+    fn test_string_whose_address_equals_a_target_is_flagged() {
         assert!(is_marked(string_at(STRING_RVA), &[STRING_RVA]));
     }
 
     #[test]
-    fn string_with_a_target_inside_its_range_is_flagged() {
+    fn test_string_with_a_target_inside_its_range_is_flagged() {
         assert!(is_marked(string_at(STRING_RVA), &[STRING_RVA + 15]));
     }
 
     #[test]
-    fn target_just_past_the_end_of_a_string_does_not_flag_it() {
+    fn test_target_just_past_the_end_of_a_string_does_not_flag_it() {
         let targets = [STRING_RVA + 16, STRING_RVA - 1];
 
         assert!(!is_marked(string_at(STRING_RVA), &targets));
     }
 
     #[test]
-    fn string_at_the_top_of_the_address_space_does_not_overflow() {
+    fn test_string_at_the_top_of_the_address_space_does_not_overflow() {
         let string = string_at(u64::MAX - 4);
 
         assert!(is_marked(string.clone(), &[u64::MAX - 1]));
@@ -92,7 +92,7 @@ mod tests {
     }
 
     #[test]
-    fn string_without_an_address_is_not_flagged() {
+    fn test_string_without_an_address_is_not_flagged() {
         let string = FoundString::new(
             "no address".to_string(),
             Encoding::Utf8,
@@ -105,12 +105,12 @@ mod tests {
     }
 
     #[test]
-    fn no_string_is_flagged_without_targets() {
+    fn test_no_string_is_flagged_without_targets() {
         assert!(!is_marked(string_at(STRING_RVA), &[]));
     }
 
     #[test]
-    fn marking_never_clears_a_flag_already_set() {
+    fn test_marking_never_clears_a_flag_already_set() {
         let string = string_at(STRING_RVA).with_referenced(true);
 
         assert!(is_marked(string, &[0x9000]));
@@ -157,14 +157,14 @@ mod tests {
     }
 
     #[test]
-    fn string_in_a_loaded_data_section_at_a_target_is_flagged() {
+    fn test_string_in_a_loaded_data_section_at_a_target_is_flagged() {
         let sections = vec![data_section(".rodata", FIRST_OFFSET, FIRST_RVA)];
 
         assert!(is_text_flagged(sections, vec![FIRST_RVA]));
     }
 
     #[test]
-    fn pointer_at_a_later_copy_flags_the_deduplicated_string() {
+    fn test_pointer_at_a_later_copy_flags_the_deduplicated_string() {
         let sections = vec![
             data_section(".rodata", FIRST_OFFSET, FIRST_RVA),
             data_section(".data", SECOND_OFFSET, SECOND_RVA),
@@ -175,14 +175,14 @@ mod tests {
     }
 
     #[test]
-    fn string_from_a_section_without_loaded_data_is_not_flagged() {
+    fn test_string_from_a_section_without_loaded_data_is_not_flagged() {
         let sections = vec![data_section(".bss", FIRST_OFFSET, FIRST_RVA).with_loaded_data(false)];
 
         assert!(!is_text_flagged(sections, vec![FIRST_RVA]));
     }
 
     #[test]
-    fn unloaded_section_does_not_suppress_a_loaded_one_with_the_same_name() {
+    fn test_unloaded_section_does_not_suppress_a_loaded_one_with_the_same_name() {
         let sections = vec![
             data_section("", FIRST_OFFSET, FIRST_RVA).with_loaded_data(false),
             data_section("", SECOND_OFFSET, SECOND_RVA),
@@ -192,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn bytes_in_a_code_section_at_a_target_are_not_flagged() {
+    fn test_bytes_in_a_code_section_at_a_target_are_not_flagged() {
         let code = SectionInfo::new(
             ".text".to_string(),
             FIRST_OFFSET,
