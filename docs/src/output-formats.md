@@ -50,20 +50,21 @@ stringy --json binary
 
 Each JSON object contains:
 
-| Field           | Type           | Description                                                    |
-| --------------- | -------------- | -------------------------------------------------------------- |
-| `text`          | string         | The extracted string (demangled if applicable)                 |
-| `original_text` | string or null | Original mangled form (present only when demangled)            |
-| `encoding`      | string         | Encoding: `Ascii`, `Utf8`, `Utf16Le`, `Utf16Be`                |
-| `offset`        | number         | File offset in bytes                                           |
-| `rva`           | number or null | Relative Virtual Address (if available)                        |
-| `section`       | string or null | Section name where found                                       |
-| `length`        | number         | String length in bytes                                         |
-| `tags`          | array          | Semantic classification tags                                   |
-| `score`         | number         | Internal relevance score                                       |
-| `display_score` | number or null | Display score (0-100 band-mapped); only present with `--debug` |
-| `confidence`    | number         | Confidence score from noise filtering (0.0-1.0)                |
-| `source`        | string         | Source type: `SectionData`, `ImportName`, `ExportName`, etc.   |
+| Field           | Type           | Description                                                                                                                                                                          |
+| --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `text`          | string         | The extracted string (demangled if applicable)                                                                                                                                       |
+| `original_text` | string or null | Original mangled form (present only when demangled)                                                                                                                                  |
+| `encoding`      | string         | Encoding: `Ascii`, `Utf8`, `Utf16Le`, `Utf16Be`                                                                                                                                      |
+| `offset`        | number         | File offset in bytes                                                                                                                                                                 |
+| `rva`           | number or null | Relative Virtual Address (if available)                                                                                                                                              |
+| `section`       | string or null | Section name where found                                                                                                                                                             |
+| `length`        | number         | String length in bytes                                                                                                                                                               |
+| `tags`          | array          | Semantic classification tags                                                                                                                                                         |
+| `referenced`    | boolean        | `true` when a relocated data pointer points at the string; the key is omitted otherwise. Absence does not mean the string is unused (see [Ranking](./ranking.md#referenced-strings)) |
+| `score`         | number         | Internal relevance score                                                                                                                                                             |
+| `display_score` | number or null | Display score (0-100 band-mapped); only present with `--debug`                                                                                                                       |
+| `confidence`    | number         | Confidence score from noise filtering (0.0-1.0)                                                                                                                                      |
+| `source`        | string         | Source type: `SectionData`, `ImportName`, `ExportName`, etc.                                                                                                                         |
 
 ### Debug Fields
 
@@ -78,7 +79,7 @@ When `--debug` is passed, four additional fields appear:
 
 ### Raw Mode
 
-With `--raw --json`, output contains extraction-only data: `score` is `0`, `tags` is empty, and `display_score` is absent.
+With `--raw --json`, output contains extraction-only data: `score` is `0`, `tags` is empty, and `display_score` is absent. No row carries `referenced`.
 
 ### Processing Examples
 

@@ -45,6 +45,21 @@ Strings with recognized semantic meaning receive score boosts based on their tag
 
 Strings with multiple semantic tags receive additional (diminishing) bonuses for each extra tag.
 
+### Referenced Strings
+
+A string is *referenced* when a relocated data pointer in the binary points at it. Position-independent binaries record every absolute pointer the loader has to adjust, and a pointer to a string is one of them, so this is evidence that the program holds the string's address. It survives stripping and needs no disassembly.
+
+A referenced string receives a fixed boost of 50, the same weight as a URL tag, on top of any tag boosts. With `--debug` the 50 is included in `semantic_boost`, and JSON output marks the string with `"referenced": true` (see [Output Formats](./output-formats.md)).
+
+A string that is **not** marked may still be used. Code usually reaches a string with an instruction-relative address, which leaves no relocation, so only strings held through a pointer in data (a pointer table, a global `const char *`, a struct field) are found this way. These inputs produce no referenced strings at all:
+
+- Executables that are not position-independent
+- ELF binaries that pack their relative relocations (`DT_RELR`), which most current Linux distributions do
+- Mach-O binaries that use chained fixups (`LC_DYLD_CHAINED_FIXUPS`), which includes most current arm64 macOS binaries
+- Universal (fat) Mach-O binaries
+- ELF object files (`.o`) and unrecognized formats
+- Anything run with `--raw`, which skips ranking
+
 ## Noise Penalty
 
 Various factors indicate low-quality or noisy strings, and receive penalties. The penalty is derived from each string's confidence value (0.0-1.0): lower confidence produces a larger penalty.

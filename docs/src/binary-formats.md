@@ -393,6 +393,18 @@ fn calculate_section_weight(format: BinaryFormat, section_type: SectionType) -> 
 }
 ```
 
+### Referenced Strings
+
+Each parser collects the addresses that relocated data pointers point at, and the pipeline marks the strings found at those addresses as referenced (see [Ranking](./ranking.md#referenced-strings)).
+
+| Format | Relocations read                                                            | Not read                                   |
+| ------ | --------------------------------------------------------------------------- | ------------------------------------------ |
+| ELF    | Relative dynamic relocations (`R_*_RELATIVE`) for x86-64, x86, AArch64, ARM | Packed `DT_RELR` relocations, object files |
+| PE     | Base relocations of type `DIR64` and `HIGHLOW`                              | Other base relocation types                |
+| Mach-O | Pointer-type entries of the `LC_DYLD_INFO` rebase table                     | Chained fixups, bind tables, fat binaries  |
+
+Strings scanned from zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) are never marked: those sections have no bytes of their own in the file.
+
 ## Format Detection
 
 Stringy uses `goblin` for robust format detection:
