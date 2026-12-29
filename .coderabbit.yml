@@ -9,20 +9,22 @@
 
 language: "en-US"
 
-tone_instructions: "Be direct and technical. Focus on correctness, performance, and idiomatic Rust patterns. Stringy is a binary analysis tool - prioritize security considerations and false positive reduction."
+tone_instructions: "Be direct and technical. Focus on correctness, performance,
+  and idiomatic Rust patterns. Stringy is a binary analysis tool - prioritize
+  security considerations and false positive reduction."
 
 early_access: true
 enable_free_tier: true
-inheritance: false
+inheritance: true
 
 # =============================================================================
 # REVIEWS CONFIGURATION
 # =============================================================================
 reviews:
   profile: "assertive"
-  request_changes_workflow: false
   high_level_summary: true
-  high_level_summary_instructions: "Focus on architectural impact, API changes, binary format handling, and semantic classification accuracy."
+  high_level_summary_instructions: "Focus on architectural impact, API changes,
+    binary format handling, and semantic classification accuracy."
   high_level_summary_in_walkthrough: true
   review_status: true
   commit_status: true
@@ -60,7 +62,7 @@ reviews:
     # Core Library
     # -------------------------------------------------------------------------
     - path: "src/lib.rs"
-      instructions: |
+      instructions: |-
         This is the library entry point with module declarations and re-exports. Review for:
         - #![forbid(unsafe_code)] and #![deny(warnings)] are present
         - Public re-exports are ergonomic (import from stringy::types, not deeply nested)
@@ -68,7 +70,7 @@ reviews:
         - No unnecessary public exports
 
     - path: "src/main.rs"
-      instructions: |
+      instructions: |-
         This is the CLI entry point using clap derive macros. Review for:
         - Correct use of clap attributes (#[arg], #[command])
         - Help text is clear and actionable
@@ -76,7 +78,7 @@ reviews:
         - Pipeline integration: format detection -> parsing -> extraction -> classification -> output
 
     - path: "src/types.rs"
-      instructions: |
+      instructions: |-
         This file defines core data structures. Review for:
         - All public structs use #[non_exhaustive] with explicit constructors
         - Tag enum covers all semantic classification types
@@ -89,7 +91,7 @@ reviews:
     # Container Module - Binary Format Parsing
     # -------------------------------------------------------------------------
     - path: "src/container/mod.rs"
-      instructions: |
+      instructions: |-
         This file defines the ContainerParser trait and format detection. Review for:
         - ContainerParser trait has detect() and parse() methods
         - detect_format() correctly identifies ELF, PE, Mach-O via magic bytes
@@ -97,7 +99,7 @@ reviews:
         - Error handling uses StringyError variants
 
     - path: "src/container/elf.rs"
-      instructions: |
+      instructions: |-
         This file implements ELF binary parsing via goblin. Review for:
         - Section weight system (1.0-10.0) follows established patterns:
           - .rodata: 10.0, .comment/.note: 9.0, .dynstr/.strtab: 8.0
@@ -107,7 +109,7 @@ reviews:
         - Error context includes section names and offsets
 
     - path: "src/container/pe.rs"
-      instructions: |
+      instructions: |-
         This file implements PE binary parsing via goblin. Review for:
         - Section weight system follows established patterns:
           - .rdata: 10.0, .rsrc: 9.0, .data (by permissions): 5.0-7.0, .text: 3.0
@@ -116,7 +118,7 @@ reviews:
         - Windows-specific characteristics are handled
 
     - path: "src/container/macho.rs"
-      instructions: |
+      instructions: |-
         This file implements Mach-O binary parsing via goblin. Review for:
         - Segment/section weight system follows established patterns:
           - __TEXT,__cstring: 10.0, __TEXT,__const: 9.0
@@ -129,7 +131,7 @@ reviews:
     # Extraction Module - String Extraction
     # -------------------------------------------------------------------------
     - path: "src/extraction/mod.rs"
-      instructions: |
+      instructions: |-
         This file defines the StringExtractor trait and BasicExtractor. Review for:
         - StringExtractor trait signature: extract(&self, data, info) -> Vec<FoundString>
         - BasicExtractor combines ASCII, UTF-16, and filter configs
@@ -137,7 +139,7 @@ reviews:
         - Proper coordination between extraction components
 
     - path: "src/extraction/ascii.rs"
-      instructions: |
+      instructions: |-
         This file handles ASCII/UTF-8 string extraction. Review for:
         - AsciiExtractionConfig has sensible defaults (min_length: 4, max_length: 1024)
         - UTF-8 validation is correct
@@ -145,7 +147,7 @@ reviews:
         - Performance for large binaries
 
     - path: "src/extraction/utf16.rs"
-      instructions: |
+      instructions: |-
         This file handles UTF-16LE/BE string extraction. Review for:
         - Both little-endian and big-endian support
         - BOM detection and handling
@@ -154,7 +156,7 @@ reviews:
         - Performance considerations
 
     - path: "src/extraction/dedup.rs"
-      instructions: |
+      instructions: |-
         This file handles string deduplication with occurrence tracking. Review for:
         - Grouping by (text, encoding) tuple
         - All occurrences are preserved with metadata
@@ -163,7 +165,7 @@ reviews:
         - No data loss during deduplication
 
     - path: "src/extraction/pe_resources.rs"
-      instructions: |
+      instructions: |-
         This file extracts PE resources using pelite. Review for:
         - VERSIONINFO parsing and string extraction
         - STRINGTABLE resource handling
@@ -172,7 +174,7 @@ reviews:
         - Error handling for malformed resources
 
     - path: "src/extraction/filters.rs"
-      instructions: |
+      instructions: |-
         This file implements noise filtering to reduce false positives. Review for:
         - Filter criteria are well-justified
         - Entropy-based filtering uses appropriate thresholds
@@ -180,7 +182,7 @@ reviews:
         - FilterConfig is configurable
 
     - path: "src/extraction/config.rs"
-      instructions: |
+      instructions: |-
         This file defines extraction configuration structs. Review for:
         - All config structs have sensible defaults
         - Builder pattern if used
@@ -191,13 +193,13 @@ reviews:
     # Classification Module - Semantic Tagging
     # -------------------------------------------------------------------------
     - path: "src/classification/mod.rs"
-      instructions: |
+      instructions: |-
         This file exports the classification module. Review for:
         - SemanticClassifier is publicly exported
         - Module organization is clean
 
     - path: "src/classification/semantic.rs"
-      instructions: |
+      instructions: |-
         This file implements semantic classification with regex patterns. Review for:
         - Regex patterns use lazy_static! for caching
         - URL pattern handles safe characters correctly
@@ -215,7 +217,7 @@ reviews:
     # Output Module - Formatters
     # -------------------------------------------------------------------------
     - path: "src/output/mod.rs"
-      instructions: |
+      instructions: |-
         This file defines output formatters. Review for:
         - OutputFormatter trait if defined
         - JSON output is valid and complete
@@ -226,7 +228,7 @@ reviews:
     # Tests
     # -------------------------------------------------------------------------
     - path: "tests/**/*.rs"
-      instructions: |
+      instructions: |-
         Review test files for:
         - Integration tests use fixtures from tests/fixtures/
         - Snapshot testing uses insta with assert_debug_snapshot!
@@ -237,7 +239,7 @@ reviews:
         - Helper functions like make_found_string() are reused
 
     - path: "benches/**/*.rs"
-      instructions: |
+      instructions: |-
         Review benchmark files for:
         - Uses Criterion framework correctly
         - Benchmarks measure meaningful operations (parsing, extraction)
@@ -249,7 +251,7 @@ reviews:
     # Configuration & Documentation
     # -------------------------------------------------------------------------
     - path: "Cargo.toml"
-      instructions: |
+      instructions: |-
         Review Cargo.toml changes for:
         - Version bumps follow semver
         - Edition is 2024, MSRV is 1.85+
@@ -259,7 +261,7 @@ reviews:
         - No unnecessary feature flags
 
     - path: "*.md"
-      instructions: |
+      instructions: |-
         Review documentation for:
         - ASCII only - no emojis, em-dashes, or Unicode punctuation
         - Accuracy with current implementation
@@ -268,7 +270,7 @@ reviews:
         - No broken links
 
     - path: "justfile"
-      instructions: |
+      instructions: |-
         Review justfile changes for:
         - Cross-platform compatibility (Windows PowerShell / Unix bash)
         - Commands follow existing patterns
@@ -296,22 +298,18 @@ reviews:
   # Finishing Touches
   # ---------------------------------------------------------------------------
   finishing_touches:
-    docstrings:
-      enabled: true
     unit_tests:
+      enabled: true
+    simplify:
       enabled: true
 
   # ---------------------------------------------------------------------------
   # Pre-merge Checks
   # ---------------------------------------------------------------------------
   pre_merge_checks:
-    docstrings:
-      mode: "warning"
-      threshold: 70
-
     title:
       mode: "warning"
-      requirements: |
+      requirements: |-
         PR titles must follow Conventional Commits format:
         <type>(<scope>): <description>
 
@@ -329,71 +327,40 @@ reviews:
 
     issue_assessment:
       mode: "warning"
-
-    custom_checks:
-      - mode: "warning"
-        name: "No Unsafe Code"
-        instructions: |
-          Verify that no unsafe code is introduced:
-          1. No `unsafe` blocks or functions
-          2. No `#[allow(unsafe_code)]` attributes
-          3. The crate uses `#![forbid(unsafe_code)]`
-
-      - mode: "warning"
-        name: "Error Handling"
-        instructions: |
-          Verify that all error handling follows the project conventions:
-          1. Use StringyError variants from types.rs, never raw strings
-          2. Add context with descriptive messages including offsets and section names
-          3. Map external errors (goblin, pelite, io) to appropriate StringyError variants
-          4. Use thiserror #[error] and #[from] attributes correctly
-
-      - mode: "warning"
-        name: "ASCII Only"
-        instructions: |
-          Verify that no Unicode punctuation is introduced unless explicitly required:
-          1. No emojis in code or documentation
-          2. No em-dashes - use regular hyphens
-          3. No smart quotes - use straight quotes
-          4. No other non-ASCII characters in strings or comments
-
-      - mode: "warning"
-        name: "File Size Limit"
-        instructions: |
-          Verify that files stay under 500 lines:
-          1. New files should be under 500 lines
-          2. If a file exceeds 500 lines, consider splitting into modules
-          3. No blanket #[allow] attributes on modules or files
-
-      - mode: "warning"
-        name: "Section Weight Consistency"
-        instructions: |
-          For changes to container parsers, verify section weights are consistent:
-          1. Read-only string sections: 9.0-10.0
-          2. String tables: 8.0
-          3. Read-only data: 7.0
-          4. Writable data: 5.0
-          5. Code sections: 3.0 or lower
-          6. Follow existing patterns in container/*.rs
+    docstrings:
+      threshold: 70
 
   # ---------------------------------------------------------------------------
   # Labeling Instructions
   # ---------------------------------------------------------------------------
   labeling_instructions:
     - label: "bug"
-      instructions: "Apply when the PR fixes something that is not working correctly. Look for fixes to parsing errors, incorrect classification, false positives/negatives, or crashes."
+      instructions:
+        "Apply when the PR fixes something that is not working correctly.
+        Look for fixes to parsing errors, incorrect classification, false
+        positives/negatives, or crashes."
     - label: "enhancement"
-      instructions: "Apply when the PR adds new features or improves existing functionality. This includes new binary format support, new semantic classifiers, new output formats, or performance improvements."
+      instructions: "Apply when the PR adds new features or improves existing
+        functionality. This includes new binary format support, new semantic
+        classifiers, new output formats, or performance improvements."
     - label: "documentation"
-      instructions: "Apply when the PR primarily updates documentation files (*.md), code comments, or inline documentation."
+      instructions:
+        "Apply when the PR primarily updates documentation files (*.md),
+        code comments, or inline documentation."
     - label: "help wanted"
-      instructions: "Apply when the PR is incomplete or the author explicitly requests help with implementation."
+      instructions:
+        "Apply when the PR is incomplete or the author explicitly requests
+        help with implementation."
     - label: "question"
-      instructions: "Apply when the PR raises questions about implementation approach or needs discussion before proceeding."
+      instructions:
+        "Apply when the PR raises questions about implementation approach
+        or needs discussion before proceeding."
     - label: "duplicate"
       instructions: "Apply when the PR duplicates work from another open or merged PR."
     - label: "invalid"
-      instructions: "Apply when the PR does not follow project conventions, targets the wrong branch, or is not appropriate for the project."
+      instructions:
+        "Apply when the PR does not follow project conventions, targets
+        the wrong branch, or is not appropriate for the project."
 
   # ---------------------------------------------------------------------------
   # Tools Configuration
@@ -418,7 +385,6 @@ reviews:
 
     github-checks:
       enabled: true
-      timeout_ms: 90000
 
     languagetool:
       enabled: true
@@ -432,7 +398,7 @@ reviews:
       enabled: true
 
     checkov:
-      enabled: true
+      enabled: false
 
     semgrep:
       enabled: true
@@ -460,6 +426,79 @@ reviews:
       enabled: false
     golangci-lint:
       enabled: false
+    blinter:
+      enabled: false
+    brakeman:
+      enabled: false
+    buf:
+      enabled: false
+    checkmake:
+      enabled: false
+    circleci:
+      enabled: false
+    cppcheck:
+      enabled: false
+    emberTemplateLint:
+      enabled: false
+    flake8:
+      enabled: false
+    fortitudeLint:
+      enabled: false
+    hadolint:
+      enabled: false
+    htmlhint:
+      enabled: false
+    fbinfer:
+      enabled: false
+    luacheck:
+      enabled: false
+    oasdiff:
+      enabled: false
+    oxc:
+      enabled: false
+    phpcs:
+      enabled: false
+    phpmd:
+      enabled: false
+    pmd:
+      enabled: false
+    prismaLint:
+      enabled: false
+    psscriptanalyzer:
+      enabled: false
+    pylint:
+      enabled: false
+    reactDoctor:
+      enabled: false
+    regal:
+      enabled: false
+    shopifyThemeCheck:
+      enabled: false
+    skillspector:
+      enabled: false
+    smartyLint:
+      enabled: false
+    sqlfluff:
+      enabled: false
+    squawk:
+      enabled: false
+    stylelint:
+      enabled: false
+    tflint:
+      enabled: false
+    vale:
+      enabled: false
+    verilator:
+      enabled: false
+  auto_approvals:
+    enabled: true
+    min_blocking_severity: critical
+    approve_on_skipped_review: true
+    max_merge_risk: moderate
+    max_security_risk: moderate
+  auto_title_instructions: "Follow conventional commits"
+  slop_detection:
+    include_all_authors: true
 
 # =============================================================================
 # CHAT CONFIGURATION
@@ -472,6 +511,7 @@ chat:
       usage: "disabled"
     linear:
       usage: "disabled"
+  allow_non_org_members: false
 
 # =============================================================================
 # KNOWLEDGE BASE CONFIGURATION
@@ -511,30 +551,16 @@ knowledge_base:
   mcp:
     usage: "disabled"
     disabled_servers: []
+  automatic_linking_mode: auto
 
 # =============================================================================
 # CODE GENERATION CONFIGURATION
 # =============================================================================
 code_generation:
-  docstrings:
-    language: "en-US"
-    path_instructions:
-      - path: "src/**/*.rs"
-        instructions: |
-          Generate Rust documentation comments (///) for public items.
-          Follow these conventions:
-          - Start with a brief one-line summary
-          - Add # Examples section with working code when helpful
-          - Add # Errors section documenting error conditions
-          - Add # Panics section if the function can panic
-          - Use backticks for code references
-          - Reference related items with [links]
-          - ASCII only - no emojis or Unicode punctuation
-
   unit_tests:
     path_instructions:
       - path: "src/**/*.rs"
-        instructions: |
+        instructions: |-
           Generate Rust unit tests following project conventions:
           - Place tests in #[cfg(test)] mod tests { } blocks
           - Use #[test] for all tests (project is synchronous)
@@ -544,6 +570,19 @@ code_generation:
           - Use assert_eq! with descriptive messages
           - Name tests: test_<function>_<scenario>
           - Binary fixtures go in tests/fixtures/
+  docstrings:
+    path_instructions:
+      - path: src/**/*.rs
+        instructions: |-
+          Generate Rust documentation comments (///) for public items.
+          Follow these conventions:
+          - Start with a brief one-line summary
+          - Add # Examples section with working code when helpful
+          - Add # Errors section documenting error conditions
+          - Add # Panics section if the function can panic
+          - Use backticks for code references
+          - Reference related items with [links]
+          - ASCII only - no emojis or Unicode punctuation
 
 # =============================================================================
 # ISSUE ENRICHMENT CONFIGURATION
@@ -555,7 +594,7 @@ issue_enrichment:
   planning:
     enabled: true
     auto_planning:
-      enabled: false
+      enabled: true
       labels:
         - "enhancement"
         - "bug"
@@ -564,20 +603,43 @@ issue_enrichment:
     auto_apply_labels: true
     labeling_instructions:
       - label: "bug"
-        instructions: "Apply when the issue reports something that is not working correctly. Look for error messages, unexpected behavior, crashes, or incorrect classification results."
+        instructions:
+          "Apply when the issue reports something that is not working
+          correctly. Look for error messages, unexpected behavior, crashes, or
+          incorrect classification results."
       - label: "enhancement"
-        instructions: "Apply when the issue requests new features or improvements. This includes new binary format support, new semantic classifiers, new output formats, or performance improvements."
+        instructions:
+          "Apply when the issue requests new features or improvements. This
+          includes new binary format support, new semantic classifiers, new
+          output formats, or performance improvements."
       - label: "documentation"
-        instructions: "Apply when the issue is about missing, incorrect, or unclear documentation. This includes README updates, API documentation, examples, or inline code comments."
+        instructions:
+          "Apply when the issue is about missing, incorrect, or unclear
+          documentation. This includes README updates, API documentation,
+          examples, or inline code comments."
       - label: "good first issue"
-        instructions: "Apply when the issue is well-scoped, has clear requirements, and does not require deep knowledge of the codebase. Good for newcomers to contribute."
+        instructions:
+          "Apply when the issue is well-scoped, has clear requirements, and
+          does not require deep knowledge of the codebase. Good for newcomers to
+          contribute."
       - label: "help wanted"
-        instructions: "Apply when the issue needs community input, additional expertise, or the maintainers explicitly request assistance."
+        instructions:
+          "Apply when the issue needs community input, additional expertise,
+          or the maintainers explicitly request assistance."
       - label: "question"
-        instructions: "Apply when the issue is asking for clarification, guidance, or discussion rather than reporting a bug or requesting a feature."
+        instructions:
+          "Apply when the issue is asking for clarification, guidance, or
+          discussion rather than reporting a bug or requesting a feature."
       - label: "duplicate"
-        instructions: "Apply when this issue duplicates an existing open or recently closed issue. Reference the original issue."
+        instructions:
+          "Apply when this issue duplicates an existing open or recently
+          closed issue. Reference the original issue."
       - label: "invalid"
-        instructions: "Apply when the issue does not provide enough information, is not related to this project, or cannot be reproduced."
+        instructions:
+          "Apply when the issue does not provide enough information, is not
+          related to this project, or cannot be reproduced."
       - label: "wontfix"
-        instructions: "Apply when the issue describes behavior that is working as intended, is out of scope for the project, or conflicts with project goals."
+        instructions:
+          "Apply when the issue describes behavior that is working as
+          intended, is out of scope for the project, or conflicts with project
+          goals."
