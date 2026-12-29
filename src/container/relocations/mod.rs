@@ -18,12 +18,28 @@ use goblin::elf::header::{EM_386, EM_AARCH64, EM_ARM, EM_X86_64};
 use goblin::elf::program_header::PT_LOAD;
 use goblin::elf::reloc::{R_386_RELATIVE, R_AARCH64_RELATIVE, R_ARM_RELATIVE, R_X86_64_RELATIVE};
 use goblin::pe::PE;
-use goblin::pe::relocation::{IMAGE_REL_BASED_DIR64, IMAGE_REL_BASED_HIGHLOW};
+use goblin::pe::relocation::{IMAGE_REL_BASED_DIR64, IMAGE_REL_BASED_HIGHLOW, RelocationData};
+
+/// Tells the user that a relocation table could not be read to its end.
+///
+/// Without this, a damaged or tampered table looks like a binary that has no
+/// relocated pointers.
+fn warn_cut_short(format: &str) {
+    eprintln!(
+        "Warning: {format} relocation data is malformed or truncated; \
+         some strings may be missing the referenced flag"
+    );
+}
+
+/// Width in bytes of a pointer slot.
+fn pointer_width(is_64: bool) -> u64 {
+    if is_64 { 8 } else { 4 }
+}
 
 /// Reads one pointer-sized value from `data` at `offset`.
 fn read_pointer(data: &[u8], offset: u64, is_64: bool, little_endian: bool) -> Option<u64> {
     let start = usize::try_from(offset).ok()?;
-    let width = if is_64 { 8 } else { 4 };
+    let width = usize::try_from(pointer_width(is_64)).ok()?;
     let bytes = data.get(start..start.checked_add(width)?)?;
     let mut buf = [0u8; 8];
     if little_endian {
@@ -52,6 +68,8 @@ fn relative_targets(
 }
 
 /// The relative relocation type for an ELF machine, if this module reads it.
+///
+/// Other machines (MIPS, PowerPC, RISC-V, ...) yield no targets.
 fn elf_relative_type(machine: u16) -> Option<u32> {
     match machine {
         EM_X86_64 => Some(R_X86_64_RELATIVE),
@@ -62,30 +80,46 @@ fn elf_relative_type(machine: u16) -> Option<u32> {
     }
 }
 
+/// One address range that has bytes in the file.
+#[derive(Debug, Clone, Copy)]
+struct Extent {
+    start: u64,
+    len: u64,
+    file_offset: u64,
+}
+
 /// File-backed address ranges, for mapping a slot address to a file offset.
 ///
-/// Sorted so each lookup is a binary search: section and segment counts come
-/// from the file, and so does the number of slots looked up.
-struct Extents(Vec<(u64, u64, u64)>);
+/// Sorted by start address so each lookup is a binary search: section and
+/// segment counts come from the file, and so does the number of slots looked
+/// up.
+struct Extents(Vec<Extent>);
 
 impl Extents {
-    /// Takes `(start address, file-backed length, file offset)` ranges.
-    fn new(mut ranges: Vec<(u64, u64, u64)>) -> Self {
-        ranges.sort_unstable();
+    fn new(mut ranges: Vec<Extent>) -> Self {
+        ranges.sort_unstable_by_key(|extent| extent.start);
         Self(ranges)
     }
 
+    /// File offset of the `width`-byte slot at `address`.
+    ///
+    /// `None` unless the whole slot lies inside one range: a slot that
+    /// straddles the end would take its high bytes from whatever follows in
+    /// the file and yield a wrong address instead of none.
     // shortcut: only the nearest range starting at or below the address is
     // checked, so overlapping ranges (malformed input) can miss a slot;
     // upgrade to an interval structure if that ever matters.
-    fn file_offset(&self, address: u64) -> Option<u64> {
+    fn file_offset(&self, address: u64, width: u64) -> Option<u64> {
         let index = self
             .0
-            .partition_point(|&(start, _, _)| start <= address)
+            .partition_point(|extent| extent.start <= address)
             .checked_sub(1)?;
-        let &(start, length, offset) = self.0.get(index)?;
-        let delta = address.checked_sub(start)?;
-        (delta < length).then(|| offset.checked_add(delta))?
+        let extent = self.0.get(index)?;
+        let delta = address.checked_sub(extent.start)?;
+        if delta.checked_add(width)? > extent.len {
+            return None;
+        }
+        extent.file_offset.checked_add(delta)
     }
 }
 
@@ -95,13 +129,19 @@ fn elf_extents(elf: &Elf) -> Extents {
         elf.program_headers
             .iter()
             .filter(|ph| ph.p_type == PT_LOAD)
-            .map(|ph| (ph.p_vaddr, ph.p_filesz, ph.p_offset))
+            .map(|ph| Extent {
+                start: ph.p_vaddr,
+                len: ph.p_filesz,
+                file_offset: ph.p_offset,
+            })
             .collect(),
     )
 }
 
 /// Collects the virtual addresses that an ELF's relative dynamic relocations
 /// point at.
+///
+/// Reads x86-64, x86, AArch64 and ARM; any other machine yields no targets.
 pub(crate) fn elf_targets(elf: &Elf, data: &[u8]) -> Vec<u64> {
     let Some(relative_type) = elf_relative_type(elf.header.e_machine) else {
         return Vec::new();
@@ -114,7 +154,7 @@ pub(crate) fn elf_targets(elf: &Elf, data: &[u8]) -> Vec<u64> {
         .map(|reloc| (reloc.r_offset, reloc.r_addend));
     let extents = elf_extents(elf);
     relative_targets(entries, |slot| {
-        let offset = extents.file_offset(slot)?;
+        let offset = extents.file_offset(slot, pointer_width(elf.is_64))?;
         read_pointer(data, offset, elf.is_64, elf.little_endian)
     })
 }
@@ -146,40 +186,62 @@ fn pe_extents(pe: &PE) -> Extents {
     Extents::new(
         pe.sections
             .iter()
-            .map(|section| {
-                (
-                    u64::from(section.virtual_address),
-                    u64::from(section.size_of_raw_data),
-                    u64::from(section.pointer_to_raw_data),
-                )
+            .map(|section| Extent {
+                start: u64::from(section.virtual_address),
+                len: u64::from(section.size_of_raw_data),
+                file_offset: u64::from(section.pointer_to_raw_data),
             })
             .collect(),
     )
 }
 
+/// The slot RVA and type of every base relocation word, and whether the
+/// table was read to its end.
+///
+/// A malformed block ends the walk and a malformed word ends its block; what
+/// came before is kept.
+fn pe_relocation_words(relocations: &RelocationData) -> (Vec<(u32, u8)>, bool) {
+    let mut words = Vec::new();
+    let mut is_complete = true;
+    for block in relocations.blocks() {
+        let Ok(block) = block else {
+            is_complete = false;
+            break;
+        };
+        for word in block.words() {
+            let Ok(word) = word else {
+                is_complete = false;
+                break;
+            };
+            if let Some(slot_rva) = block.rva.checked_add(u32::from(word.offset())) {
+                words.push((slot_rva, word.reloc_type()));
+            }
+        }
+    }
+    (words, is_complete)
+}
+
+/// [`pe_targets`] plus whether the relocation table was read to its end.
+fn pe_walk(pe: &PE, data: &[u8]) -> (Vec<u64>, bool) {
+    let Some(relocations) = pe.relocation_data.as_ref() else {
+        return (Vec::new(), true);
+    };
+    let (words, is_complete) = pe_relocation_words(relocations);
+    let extents = pe_extents(pe);
+    let targets = pe_slot_targets(words.into_iter(), pe.image_base, |slot_rva, is_64| {
+        let offset = extents.file_offset(u64::from(slot_rva), pointer_width(is_64))?;
+        read_pointer(data, offset, is_64, true)
+    });
+    (targets, is_complete)
+}
+
 /// Collects the image-relative addresses that a PE's base relocations point at.
 pub(crate) fn pe_targets(pe: &PE, data: &[u8]) -> Vec<u64> {
-    let Some(relocations) = pe.relocation_data.as_ref() else {
-        return Vec::new();
-    };
-    // A malformed block or word ends that walk; what came before is kept.
-    let words = relocations
-        .blocks()
-        .map_while(Result::ok)
-        .flat_map(|block| {
-            block
-                .words()
-                .map_while(Result::ok)
-                .filter_map(|word| {
-                    let slot_rva = block.rva.checked_add(u32::from(word.offset()))?;
-                    Some((slot_rva, word.reloc_type()))
-                })
-                .collect::<Vec<_>>()
-        });
-    let extents = pe_extents(pe);
-    pe_slot_targets(words, pe.image_base, |slot_rva, is_64| {
-        read_pointer(data, extents.file_offset(u64::from(slot_rva))?, is_64, true)
-    })
+    let (targets, is_complete) = pe_walk(pe, data);
+    if !is_complete {
+        warn_cut_short("PE");
+    }
+    targets
 }
 
 #[cfg(test)]

@@ -171,7 +171,13 @@ pub struct ContainerInfo {
     /// Resource metadata (PE format only)
     pub resources: Option<Vec<ResourceMetadata>>,
     /// Addresses that relocated data pointers in the binary point at, in the
-    /// same unit as [`FoundString::rva`] (empty when none were found)
+    /// same unit as [`FoundString::rva`]
+    ///
+    /// Unordered and possibly with duplicates. Empty when none were
+    /// collected, which is not the same as the binary having none: collection
+    /// is best effort and is skipped for fat Mach-O, for ELF machines other
+    /// than x86-64, x86, AArch64 and ARM, and by `ElfParser::parse_from`,
+    /// which has no file bytes to read.
     pub relocation_targets: Vec<u64>,
 }
 
@@ -208,8 +214,9 @@ pub struct SectionInfo {
     /// Weight indicating likelihood of containing meaningful strings (higher = more likely)
     pub weight: f32,
     /// Whether the section has bytes of its own in the file and is mapped at
-    /// run time. False for zero-fill sections such as `.bss`, whose addresses
-    /// say nothing about the file bytes scanned at their offset.
+    /// run time. False for zero-fill sections such as `.bss` and for ELF
+    /// sections without `SHF_ALLOC`, whose addresses say nothing about the
+    /// file bytes scanned at their offset.
     pub has_loaded_data: bool,
 }
 
@@ -333,9 +340,10 @@ pub struct FoundString {
     pub tags: Vec<Tag>,
     /// Whether evidence in the binary shows something pointing at this string
     ///
-    /// Currently set when a relocated data pointer targets the string. `false`
-    /// does not mean unused: strings that code addresses directly leave no
-    /// such evidence. Omitted from JSON when `false`.
+    /// Set when a relocated data pointer targets the string, or any
+    /// deduplicated copy of it, outside a code section. `false` does not mean
+    /// unused: strings that code addresses directly leave no such evidence.
+    /// Omitted from JSON when `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub referenced: bool,
     /// Relevance score for ranking

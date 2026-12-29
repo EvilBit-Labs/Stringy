@@ -8,12 +8,13 @@
 use goblin::mach::MachO;
 use goblin::mach::load_command::CommandVariant;
 
-use super::read_pointer;
+use super::{pointer_width, read_pointer, warn_cut_short};
 
 const REBASE_OPCODE_MASK: u8 = 0xF0;
 const REBASE_IMMEDIATE_MASK: u8 = 0x0F;
 const REBASE_TYPE_POINTER: u8 = 1;
 
+const REBASE_OPCODE_DONE: u8 = 0x00;
 const REBASE_OPCODE_SET_TYPE_IMM: u8 = 0x10;
 const REBASE_OPCODE_SET_SEGMENT_AND_OFFSET_ULEB: u8 = 0x20;
 const REBASE_OPCODE_ADD_ADDR_ULEB: u8 = 0x30;
@@ -38,7 +39,7 @@ struct Cursor {
 }
 
 /// Reads one ULEB128 value, advancing `pos`. `None` if the stream ends first
-/// or the value is longer than 64 bits.
+/// or the encoding runs past 10 bytes.
 fn read_uleb(ops: &[u8], pos: &mut usize) -> Option<u64> {
     let mut value = 0u64;
     for shift in (0..64).step_by(7) {
@@ -54,8 +55,8 @@ fn read_uleb(ops: &[u8], pos: &mut usize) -> Option<u64> {
 
 /// Emits up to `count` slots, each `pointer_size + skip` bytes after the last.
 ///
-/// `None` ends the whole walk: the slot left the segment's file bytes, the
-/// address overflowed, or `max_slots` were visited. A repeat count costs a
+/// `None` ends the whole walk: no segment is set, the slot left the segment's
+/// file bytes, the address overflowed, or `budget` ran out. A repeat count costs a
 /// few bytes to claim, and a stream can rewind and replay a segment, so
 /// neither the count nor the segment alone bounds the work.
 fn emit_run(
@@ -80,7 +81,11 @@ fn emit_run(
     Some(())
 }
 
-/// Runs the opcode stream until it ends or [`emit_run`] stops it.
+/// Runs the opcode stream.
+///
+/// `Some` when it reached `REBASE_OPCODE_DONE` or the end of the stream;
+/// `None` when it was cut short by an unknown opcode, a truncated operand, an
+/// overflow, or [`emit_run`].
 fn walk(
     ops: &[u8],
     segments: &[SegmentExtent],
@@ -122,7 +127,7 @@ fn walk(
             REBASE_OPCODE_DO_REBASE_ULEB_TIMES_SKIPPING_ULEB => {
                 (read_uleb(ops, &mut pos)?, read_uleb(ops, &mut pos)?)
             }
-            // 0x00 is REBASE_OPCODE_DONE; anything else is an unknown opcode.
+            REBASE_OPCODE_DONE => return Some(()),
             _ => return None,
         };
         emit_run(&mut cursor, run, pointer_size, &mut budget, slots)?;
@@ -130,20 +135,20 @@ fn walk(
     Some(())
 }
 
-/// File offsets of the pointer-type slots a rebase opcode stream names.
+/// File offsets of the pointer-type slots a rebase opcode stream names, and
+/// whether the stream was read to its end.
 ///
-/// Visits at most `max_slots` slots, pointer-type or not, and returns what it
-/// has when the stream ends, is truncated, or steps outside its segment.
-fn rebase_slot_offsets(
+/// Visits at most `max_slots` slots, pointer-type or not, and keeps what it
+/// has when the stream is cut short.
+fn rebase_slots(
     ops: &[u8],
     segments: &[SegmentExtent],
     pointer_size: u64,
     max_slots: usize,
-) -> Vec<u64> {
+) -> (Vec<u64>, bool) {
     let mut slots = Vec::new();
-    // Every way the walk ends is a normal end; the slots are the result.
-    let _ended = walk(ops, segments, pointer_size, max_slots, &mut slots);
-    slots
+    let is_complete = walk(ops, segments, pointer_size, max_slots, &mut slots).is_some();
+    (slots, is_complete)
 }
 
 /// The rebase opcode stream of a Mach-O, if it has dyld info.
@@ -160,12 +165,10 @@ fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Option<&'a [u8]> {
     data.get(start..start.checked_add(size)?)
 }
 
-/// Collects the virtual addresses that a thin Mach-O's rebased pointers hold.
-///
-/// `data` must be the bytes `macho` was parsed from.
-pub(crate) fn macho_targets(macho: &MachO, data: &[u8]) -> Vec<u64> {
+/// [`macho_targets`] plus whether the rebase stream was read to its end.
+fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, bool) {
     let Some(ops) = rebase_ops(macho, data) else {
-        return Vec::new();
+        return (Vec::new(), true);
     };
     let segments: Vec<SegmentExtent> = macho
         .segments
@@ -175,12 +178,26 @@ pub(crate) fn macho_targets(macho: &MachO, data: &[u8]) -> Vec<u64> {
             filesize: segment.filesize,
         })
         .collect();
-    let pointer_size: usize = if macho.is_64 { 8 } else { 4 };
-    let max_slots = data.len() / pointer_size;
-    rebase_slot_offsets(ops, &segments, pointer_size as u64, max_slots)
+    let pointer_size = pointer_width(macho.is_64);
+    // No stream can name more distinct slots than the file has room for.
+    let max_slots = data.len() / if macho.is_64 { 8 } else { 4 };
+    let (slots, is_complete) = rebase_slots(ops, &segments, pointer_size, max_slots);
+    let targets = slots
         .into_iter()
         .filter_map(|offset| read_pointer(data, offset, macho.is_64, macho.little_endian))
-        .collect()
+        .collect();
+    (targets, is_complete)
+}
+
+/// Collects the virtual addresses that a thin Mach-O's rebased pointers hold.
+///
+/// `data` must be the bytes `macho` was parsed from.
+pub(crate) fn macho_targets(macho: &MachO, data: &[u8]) -> Vec<u64> {
+    let (targets, is_complete) = macho_walk(macho, data);
+    if !is_complete {
+        warn_cut_short("Mach-O");
+    }
+    targets
 }
 
 #[cfg(test)]

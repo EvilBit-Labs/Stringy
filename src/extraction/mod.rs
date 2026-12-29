@@ -139,6 +139,7 @@ pub mod filters;
 mod helpers;
 pub mod macho_load_commands;
 pub mod pe_resources;
+mod referenced;
 pub mod traits;
 pub mod utf16;
 pub mod util;

@@ -213,20 +213,32 @@ fn pe_without_a_relocation_directory_yields_no_targets() {
     assert!(info.relocation_targets.is_empty());
 }
 
-/// A 32-bit little-endian x86 ELF with one `R_386_RELATIVE` REL entry.
+/// A 32-bit x86 ELF with one `R_386_RELATIVE` REL entry.
 ///
 /// One `PT_LOAD` maps the whole file at 0x1000, so address = 0x1000 + offset.
-fn rel_elf32(slot_value: u32) -> Vec<u8> {
-    let words =
-        |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
-    let mut file = vec![0x7f, b'E', b'L', b'F', 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    file.extend([3u16, 3].iter().flat_map(|v| v.to_le_bytes())); // ET_DYN, EM_386
+fn rel_elf32(slot_value: u32, little_endian: bool) -> Vec<u8> {
+    let half = |v: u16| {
+        if little_endian {
+            v.to_le_bytes()
+        } else {
+            v.to_be_bytes()
+        }
+    };
+    let word = |v: u32| {
+        if little_endian {
+            v.to_le_bytes()
+        } else {
+            v.to_be_bytes()
+        }
+    };
+    let words = |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| word(*v)).collect() };
+    let ei_data = if little_endian { 1 } else { 2 };
+    let mut file = vec![
+        0x7f, b'E', b'L', b'F', 1, ei_data, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    file.extend([3u16, 3].iter().flat_map(|v| half(*v))); // ET_DYN, EM_386
     file.extend(words(&[1, 0, 0x34, 0, 0])); // version, entry, phoff, shoff, flags
-    file.extend(
-        [52u16, 32, 2, 40, 0, 0]
-            .iter()
-            .flat_map(|v| v.to_le_bytes()),
-    );
+    file.extend([52u16, 32, 2, 40, 0, 0].iter().flat_map(|v| half(*v)));
     // PT_LOAD: whole file. PT_DYNAMIC: the dynamic table at 0x80.
     file.extend(words(&[1, 0, 0x1000, 0x1000, 0xac, 0xac, 6, 0x1000]));
     file.extend(words(&[2, 0x80, 0x1080, 0x1080, 0x20, 0x20, 6, 4]));
@@ -240,21 +252,114 @@ fn rel_elf32(slot_value: u32) -> Vec<u8> {
 
 #[test]
 fn elf_rel_entry_targets_the_value_stored_in_its_slot() {
-    let data = rel_elf32(0x1234);
-    let elf = Elf::parse(&data).expect("hand-built ELF must parse");
-    assert_eq!(elf.dynrels.len(), 1, "the REL table must be found");
+    for little_endian in [true, false] {
+        let data = rel_elf32(0x1234, little_endian);
+        let elf = Elf::parse(&data).expect("hand-built ELF must parse");
+        assert_eq!(elf.dynrels.len(), 1, "the REL table must be found");
 
-    assert_eq!(elf_targets(&elf, &data), vec![0x1234]);
+        assert_eq!(elf_targets(&elf, &data), vec![0x1234]);
+    }
 }
 
 #[test]
-fn extents_resolve_only_addresses_inside_a_file_backed_range() {
-    let extents = Extents::new(vec![(0x3000, 0x10, 0x300), (0x1000, 0x20, 0x100)]);
+fn elf_rel_slot_that_straddles_the_end_of_its_segment_is_skipped() {
+    let mut data = rel_elf32(0x1234, true);
+    // Shrink the PT_LOAD's p_filesz so the segment ends inside the slot, and
+    // leave bytes after it in the file for a careless read to pick up.
+    data[0x34 + 16..0x34 + 20].copy_from_slice(&0xaa_u32.to_le_bytes());
+    data.extend([0xff; 8]);
+    let elf = Elf::parse(&data).expect("hand-built ELF must parse");
+    assert_eq!(elf.dynrels.len(), 1, "the REL table must be found");
 
-    assert_eq!(extents.file_offset(0x1000), Some(0x100));
-    assert_eq!(extents.file_offset(0x101f), Some(0x11f));
-    assert_eq!(extents.file_offset(0x1020), None);
-    assert_eq!(extents.file_offset(0x300f), Some(0x30f));
-    assert_eq!(extents.file_offset(0xfff), None);
-    assert_eq!(extents.file_offset(u64::MAX), None);
+    assert!(elf_targets(&elf, &data).is_empty());
+}
+
+#[test]
+fn each_supported_elf_machine_maps_to_its_own_relative_type() {
+    use goblin::elf::header::EM_MIPS;
+
+    assert_eq!(elf_relative_type(EM_X86_64), Some(R_X86_64_RELATIVE));
+    assert_eq!(elf_relative_type(EM_386), Some(R_386_RELATIVE));
+    assert_eq!(elf_relative_type(EM_AARCH64), Some(R_AARCH64_RELATIVE));
+    assert_eq!(elf_relative_type(EM_ARM), Some(R_ARM_RELATIVE));
+    assert_eq!(elf_relative_type(EM_MIPS), None);
+}
+
+fn extent(start: u64, len: u64, file_offset: u64) -> Extent {
+    Extent {
+        start,
+        len,
+        file_offset,
+    }
+}
+
+#[test]
+fn extents_resolve_only_slots_wholly_inside_a_file_backed_range() {
+    let extents = Extents::new(vec![
+        extent(0x3000, 0x10, 0x300),
+        extent(0x1000, 0x20, 0x100),
+    ]);
+
+    assert_eq!(extents.file_offset(0x1000, 8), Some(0x100));
+    assert_eq!(extents.file_offset(0x1018, 8), Some(0x118));
+    assert_eq!(extents.file_offset(0x1019, 8), None);
+    assert_eq!(extents.file_offset(0x101c, 4), Some(0x11c));
+    assert_eq!(extents.file_offset(0x1020, 4), None);
+    assert_eq!(extents.file_offset(0x3008, 8), Some(0x308));
+    assert_eq!(extents.file_offset(0xfff, 4), None);
+    assert_eq!(extents.file_offset(u64::MAX, 4), None);
+}
+
+#[test]
+fn extent_whose_file_offset_would_overflow_resolves_nothing() {
+    let extents = Extents::new(vec![extent(0, 0x10, u64::MAX)]);
+
+    assert_eq!(extents.file_offset(1, 4), None);
+}
+
+/// File offset of the PE fixture's base relocation table.
+fn pe_reloc_table_offset(data: &[u8], pe: &PE) -> usize {
+    let pe_header = u32::from_le_bytes(data[0x3c..0x40].try_into().expect("4 bytes")) as usize;
+    let reloc_dir = pe_header + 24 + 112 + 5 * 8;
+    let rva = u32::from_le_bytes(data[reloc_dir..reloc_dir + 4].try_into().expect("4 bytes"));
+    pe_extents(pe)
+        .file_offset(u64::from(rva), 8)
+        .expect("the relocation table must be file-backed") as usize
+}
+
+#[test]
+fn pe_fixture_relocation_table_is_read_to_its_end() {
+    let data = read_fixture("test_binary_pe.exe");
+    let pe = PE::parse(&data).expect("fixture must parse");
+
+    let (targets, is_complete) = pe_walk(&pe, &data);
+
+    assert!(is_complete);
+    let image_size = pe
+        .sections
+        .iter()
+        .map(|s| u64::from(s.virtual_address) + u64::from(s.virtual_size))
+        .max()
+        .expect("fixture has sections");
+    assert!(targets.iter().all(|target| *target < image_size));
+}
+
+#[test]
+fn pe_malformed_block_ends_the_walk_and_keeps_earlier_targets() {
+    let mut data = read_fixture("test_binary_pe.exe");
+    let pe = PE::parse(&data).expect("fixture must parse");
+    let (all_targets, _) = pe_walk(&pe, &data);
+    let table = pe_reloc_table_offset(&data, &pe);
+    let first_size =
+        u32::from_le_bytes(data[table + 4..table + 8].try_into().expect("4 bytes")) as usize;
+    // A block size below the 8-byte header is malformed.
+    let second_size = table + first_size + 4;
+    data[second_size..second_size + 4].copy_from_slice(&4u32.to_le_bytes());
+    let pe = PE::parse(&data).expect("fixture must still parse");
+
+    let (targets, is_complete) = pe_walk(&pe, &data);
+
+    assert!(!is_complete);
+    assert!(!targets.is_empty());
+    assert!(targets.len() < all_targets.len());
 }

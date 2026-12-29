@@ -7,7 +7,6 @@
 pub mod config;
 pub mod filter;
 pub mod normalizer;
-mod referenced;
 
 pub use config::{EncodingFilter, FilterConfig, PipelineConfig};
 pub use filter::FilterEngine;
@@ -72,6 +71,7 @@ impl Pipeline {
                 s.score = 0;
                 s.display_score = Some(0);
                 s.tags = Vec::new();
+                s.referenced = false;
             }
             strings.sort_by_key(|s| s.offset);
             pb.finish_and_clear();
@@ -89,10 +89,6 @@ impl Pipeline {
         set_stage(&pb, "Classifying...");
         let (demangle_failures, classification_failures) =
             classify_strings(&mut strings, &container_info);
-
-        // -- Marking referenced strings --
-        // Before ranking, which boosts them. Raw mode never reaches this.
-        referenced::mark_referenced(&mut strings, &container_info);
 
         // -- Ranking --
         set_stage(&pb, "Ranking...");

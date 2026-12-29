@@ -57,8 +57,7 @@ use std::collections::HashMap;
 
 use crate::types::{FoundString, SectionInfo, SectionType, Tag};
 
-/// Score added to a string that evidence in the binary points at: the same
-/// weight as the strongest content tags (URL, crypto).
+/// Score added to a string that evidence in the binary points at.
 const REFERENCED_BOOST: i32 = 50;
 
 /// Configuration for the `RankingEngine` scoring algorithm.

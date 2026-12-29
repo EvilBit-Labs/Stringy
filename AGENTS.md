@@ -17,17 +17,17 @@
 Stringy extracts meaningful strings from ELF, PE, and Mach-O binaries using format-specific knowledge and semantic classification. Unlike standard `strings`, it is section-aware and semantically intelligent.
 
 - **Rust**: Edition 2024, MSRV 1.91
-- **Data flow**: Binary -> Format Detection -> Container Parsing -> String Extraction -> Deduplication -> Classification -> Referenced Marking -> Ranking -> Output
+- **Data flow**: Binary -> Format Detection -> Container Parsing -> String Extraction -> Referenced Marking -> Deduplication -> Classification -> Ranking -> Output
 
 ## Module Structure
 
 | Module            | Purpose                                                                                                                           |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `container/`      | Format detection, section analysis, imports/exports via `goblin`; `relocations/` collects the addresses relocated pointers target |
-| `extraction/`     | ASCII/UTF-8/UTF-16 extraction, deduplication, PE resources                                                                        |
+| `extraction/`     | ASCII/UTF-8/UTF-16 extraction, referenced-string marking, deduplication, PE resources                                             |
 | `classification/` | Semantic tagging (URLs, IPs, domains, paths, GUIDs), ranking                                                                      |
 | `output/`         | Formatters: `json/`, `table/` (tty/plain), `yara/`                                                                                |
-| `pipeline/`       | Orchestrator: config, filtering, referenced-string marking, score normalization, `Pipeline::run`                                  |
+| `pipeline/`       | Orchestrator: config, filtering, score normalization, `Pipeline::run`                                                             |
 | `types/`          | Core data structures, error handling with `thiserror`                                                                             |
 
 ## Key Patterns

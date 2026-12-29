@@ -47,7 +47,7 @@ fn string_held_through_a_data_pointer_is_referenced_in_every_format() {
 }
 
 /// Pins the limit of relocation evidence: a string that only code addresses
-/// leaves no relocation. Expected to flip when disassembly evidence is added.
+/// leaves no relocation.
 #[test]
 fn string_addressed_only_by_code_has_no_referenced_key() {
     for fixture in FIXTURES {
@@ -59,16 +59,33 @@ fn string_addressed_only_by_code_has_no_referenced_key() {
     }
 }
 
+/// The sections whose strings a relocated pointer targets in each fixture.
+/// Code sections hold pointer targets too (functions, stubs), and the bytes
+/// decoded there must not be flagged.
+const STRING_SECTIONS: [&str; 3] = [".rodata", ".rdata", "__TEXT,__cstring"];
+
 #[test]
-fn only_section_data_rows_from_named_sections_are_referenced() {
+fn only_section_data_rows_from_string_sections_are_referenced() {
     for fixture in FIXTURES {
         let rows = json_rows(&[fixture, "--json"]);
 
         for row in rows.iter().filter(|row| row.get("referenced").is_some()) {
             assert_eq!(row["source"], "SectionData", "{fixture}: {row}");
-            let section = row["section"].as_str().unwrap_or_default();
-            assert!(!section.ends_with("bss"), "{fixture}: {row}");
+            let section = row["section"]
+                .as_str()
+                .expect("flagged rows name a section");
+            assert!(STRING_SECTIONS.contains(&section), "{fixture}: {row}");
         }
+    }
+}
+
+#[test]
+fn intact_relocation_data_produces_no_warning() {
+    for fixture in FIXTURES {
+        let assert = stringy().args([fixture, "--json"]).assert().success();
+
+        let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+        assert!(!stderr.contains("relocation data"), "{fixture}: {stderr}");
     }
 }
 

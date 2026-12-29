@@ -307,7 +307,8 @@ impl PeParser {
                 .trim_end_matches('\0')
                 .to_string();
 
-            // Skip empty sections
+            // Skip empty sections. This is also what keeps the default
+            // `has_loaded_data` of true correct for every PE section.
             if section.size_of_raw_data == 0 {
                 continue;
             }
