@@ -18,7 +18,7 @@ Every byte of an input file is attacker-controlled, including headers, tables an
 ## Classification and extraction
 
 - A classifier follows the real semantics of what it matches: case-insensitive where the platform is, prefix versus substring as the format defines, real top-level domains, and bytes in code sections treated as instructions, not text.
-- An option or limit holds on every code path that can produce output: raw mode, direct calls to an extractor, and every string source. The one existing exception is PE resource strings: they come from parsed structures, so the enabled-encodings, noise and maximum-length gates of byte scanning do not apply to them; the minimum length and the pipeline filters still do.
+- A change that adds or alters an option or limit decides, for every code path that can produce output (raw mode, a direct call to an extractor, each string source), whether it applies there, and documents each path it leaves out. The paths existing options leave out: rows built from parsed structures (imports, exports, section names, PE resources) are not byte-scanned, so the byte-scanning gates do not apply to them, and raw mode returns before the pipeline filters run. `GOTCHAS.md` records which gates each of those paths skips.
 
 ## Error handling
 
