@@ -16,6 +16,8 @@
 
 `REVIEW.md` holds this repository's review policy: what reviewers should not flag. Read it before reviewing a change.
 
+`STRATEGY.md` holds what Stringy is for, who it serves, what it will not do, and the tracks of work it invests in. Read it before proposing or planning a feature, and check the proposal against its Boundaries section.
+
 ## Project Summary
 
 Stringy extracts meaningful strings from ELF, PE, and Mach-O binaries using format-specific knowledge and semantic classification. Unlike standard `strings`, it is section-aware and semantically intelligent.
