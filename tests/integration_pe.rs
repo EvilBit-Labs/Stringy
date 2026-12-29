@@ -235,6 +235,7 @@ fn test_pe_resource_extraction_with_resources() {
             // The test_binary_with_resources.exe should have:
             // - At least 1 VERSIONINFO resource (RT_VERSION)
             // - At least 1 STRINGTABLE resource (RT_STRING)
+            // - Exactly 1 MANIFEST resource (RT_MANIFEST)
             let has_version_info = resources
                 .iter()
                 .any(|r| matches!(r.resource_type, stringy::types::ResourceType::VersionInfo));
@@ -261,15 +262,14 @@ fn test_pe_resource_extraction_with_resources() {
                 "Should find at least 1 STRINGTABLE"
             );
 
-            // test_binary_with_resources.rc does not include MANIFEST resources
-            // Assert that no manifests are present if fixture definition is stable
+            // test_binary_with_resources.rc embeds exactly one MANIFEST resource
             let manifest_count = resources
                 .iter()
                 .filter(|r| matches!(r.resource_type, stringy::types::ResourceType::Manifest))
                 .count();
             assert_eq!(
-                manifest_count, 0,
-                "test_binary_with_resources.exe fixture should not have MANIFEST resources"
+                manifest_count, 1,
+                "test_binary_with_resources.exe fixture should have one MANIFEST resource"
             );
 
             // Verify all resources have valid metadata

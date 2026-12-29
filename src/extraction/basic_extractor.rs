@@ -6,7 +6,8 @@
 
 use crate::classification::extract_symbol_strings;
 use crate::types::{
-    ContainerInfo, Encoding, FoundString, Result, SectionInfo, SectionType, StringSource,
+    BinaryFormat, ContainerInfo, Encoding, FoundString, Result, SectionInfo, SectionType,
+    StringSource,
 };
 
 use super::ascii;
@@ -14,14 +15,16 @@ use super::config::NoiseFilterConfig;
 use super::dedup::{CanonicalString, deduplicate, found_string_to_occurrence};
 use super::filters::{CompositeNoiseFilter, FilterContext};
 use super::helpers::extract_ascii_utf8_strings;
+use super::pe_resources::extract_resource_strings;
 use super::traits::{BasicExtractor, ExtractionConfig, StringExtractor};
 use super::utf16::{self, ByteOrder};
 
-/// Collect all strings from sections and symbols, applying semantic enrichment.
+/// Collect all strings from sections, symbols, and PE resources.
 ///
 /// This is the shared extraction pipeline used by both `extract()` and
 /// `extract_canonical()`. It handles section sorting, filtering, per-section
-/// extraction, symbol inclusion, and semantic enrichment.
+/// extraction, symbol inclusion, and PE resource strings (version info,
+/// string tables, manifests).
 fn collect_all_strings(
     extractor: &BasicExtractor,
     data: &[u8],
@@ -74,7 +77,29 @@ fn collect_all_strings(
         all_strings.extend(extract_symbol_strings(container_info));
     }
 
+    // PE resource strings come from parsed structures, not byte scanning, so
+    // they skip the enabled-encodings and noise filters; the configured
+    // minimum length still applies (in bytes of text, as the pipeline's
+    // --min-len filter counts it). They go last: dedup keys on (text,
+    // encoding) and a merged row takes its offset from the first occurrence,
+    // so when a byte-scanned copy shares the key its real offset wins over the
+    // resource copy's 0. Blank (empty or whitespace-only) values carry no
+    // signal, and an empty string is not a valid YARA string literal.
+    if container_info.format == BinaryFormat::Pe {
+        all_strings.extend(
+            extract_resource_strings(data)
+                .into_iter()
+                .filter(|s| !is_blank(&s.text) && s.text.len() >= config.min_length),
+        );
+    }
+
     Ok(all_strings)
+}
+
+/// True when `text` is only whitespace and NULs. `str::trim` keeps NULs, so a
+/// NUL-only resource (for example a zero-filled UTF-8 manifest) needs both.
+fn is_blank(text: &str) -> bool {
+    text.chars().all(|c| c.is_whitespace() || c == '\0')
 }
 
 impl StringExtractor for BasicExtractor {
@@ -298,5 +323,18 @@ impl StringExtractor for BasicExtractor {
         }
 
         Ok(found_strings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_blank;
+
+    #[test]
+    fn blank_means_only_whitespace_and_nuls() {
+        assert!(is_blank(""));
+        assert!(is_blank(" \t\n"));
+        assert!(is_blank("\0\0 \0"));
+        assert!(!is_blank("\0a\0"));
     }
 }

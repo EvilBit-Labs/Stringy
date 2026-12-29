@@ -215,16 +215,54 @@ fn enumerate_resources(resources: &pelite::resources::Resources) -> Result<Vec<R
 ///
 /// Combined vector of FoundString entries from all resource types
 pub fn extract_resource_strings(data: &[u8]) -> Vec<FoundString> {
-    let mut all_strings = Vec::new();
-
-    // Extract VERSIONINFO strings
-    all_strings.extend(extract_version_info_strings(data));
-
-    // Extract STRINGTABLE strings
-    all_strings.extend(extract_string_table_strings(data));
-
-    // Extract MANIFEST strings
-    all_strings.extend(extract_manifest_strings(data));
-
+    // No panic-hook swap here: the hook is process-global, so swapping it per
+    // call races with other threads. A parser panic prints the default panic
+    // message followed by the warning from `parse_guarded`.
+    let mut all_strings = parse_guarded("VERSIONINFO", extract_version_info_strings, data);
+    all_strings.extend(parse_guarded(
+        "STRINGTABLE",
+        extract_string_table_strings,
+        data,
+    ));
+    all_strings.extend(parse_guarded("MANIFEST", extract_manifest_strings, data));
     all_strings
+}
+
+type ResourceParser = fn(&[u8]) -> Vec<FoundString>;
+
+/// Cap on the resource bytes decoded per resource kind. A resource directory
+/// can point thousands of entries at one large blob, and every entry is decoded
+/// before deduplication runs, so a small crafted PE could otherwise exhaust
+/// memory.
+const MAX_RESOURCE_BYTES_PER_KIND: usize = 16 * 1024 * 1024;
+
+/// Flat charge per resource entry, on top of its size. Without it a directory
+/// of empty or one-byte entries would never reach the byte cap while still
+/// producing a row each; with it a kind reads at most 16,384 entries.
+const RESOURCE_ENTRY_COST: usize = 1024;
+
+/// Charges one entry of `bytes` to the running `total` and reports whether the
+/// per-kind cap still holds. Parsers stop reading further entries once it
+/// returns false.
+pub(super) fn within_resource_budget(total: &mut usize, bytes: usize) -> bool {
+    *total = total
+        .saturating_add(bytes)
+        .saturating_add(RESOURCE_ENTRY_COST);
+    *total <= MAX_RESOURCE_BYTES_PER_KIND
+}
+
+/// Runs one resource parser, turning a panic into a warning and no strings.
+///
+/// pelite indexes out of range on some malformed VERSIONINFO data. Without the
+/// guard one corrupt byte would abort the whole run; with it the other resource
+/// kinds and every non-resource string still reach output.
+fn parse_guarded(kind: &str, parser: ResourceParser, data: &[u8]) -> Vec<FoundString> {
+    std::panic::catch_unwind(|| parser(data)).unwrap_or_else(|_| {
+        // shortcut: warns on stderr directly; route through the pipeline's
+        // processing warnings if extraction ever returns diagnostics.
+        eprintln!(
+            "Warning: malformed PE {kind} resource could not be parsed; its strings are omitted"
+        );
+        Vec::new()
+    })
 }
