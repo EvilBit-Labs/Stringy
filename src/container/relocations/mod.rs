@@ -9,6 +9,10 @@
 //! Collection is best effort: anything missing, truncated or out of bounds is
 //! skipped and whatever was read is returned.
 
+mod macho;
+
+pub(crate) use macho::macho_targets;
+
 use goblin::elf::Elf;
 use goblin::elf::header::{EM_386, EM_AARCH64, EM_ARM, EM_X86_64};
 use goblin::elf::program_header::PT_LOAD;

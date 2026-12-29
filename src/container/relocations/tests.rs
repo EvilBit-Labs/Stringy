@@ -5,22 +5,22 @@ use crate::container::{ContainerParser, ElfParser, PeParser};
 use goblin::Object;
 use goblin::pe::relocation::IMAGE_REL_BASED_ABSOLUTE;
 
-const FIXTURE_URL: &[u8] = b"https://github.com/EvilBit-Labs/Stringy";
+pub(super) const FIXTURE_URL: &[u8] = b"https://github.com/EvilBit-Labs/Stringy";
 
-fn read_fixture(name: &str) -> Vec<u8> {
+pub(super) fn read_fixture(name: &str) -> Vec<u8> {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read(&path).unwrap_or_else(|e| panic!("failed to read {path}: {e}"))
 }
 
 /// File offset of the first occurrence of `needle`.
-fn find_offset(data: &[u8], needle: &[u8]) -> u64 {
+pub(super) fn find_offset(data: &[u8], needle: &[u8]) -> u64 {
     data.windows(needle.len())
         .position(|window| window == needle)
         .expect("fixture must contain the needle") as u64
 }
 
 /// Address of the string at `file_offset`, from the parsed section table.
-fn address_of(info: &crate::types::ContainerInfo, file_offset: u64) -> u64 {
+pub(super) fn address_of(info: &crate::types::ContainerInfo, file_offset: u64) -> u64 {
     info.sections
         .iter()
         .filter(|s| s.has_loaded_data)
@@ -29,7 +29,7 @@ fn address_of(info: &crate::types::ContainerInfo, file_offset: u64) -> u64 {
         .expect("offset must fall in a loaded section with an address")
 }
 
-fn has_loaded_data(info: &crate::types::ContainerInfo, name: &str) -> bool {
+pub(super) fn has_loaded_data(info: &crate::types::ContainerInfo, name: &str) -> bool {
     info.sections
         .iter()
         .find(|s| s.name == name)

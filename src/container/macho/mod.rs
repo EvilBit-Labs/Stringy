@@ -242,7 +242,19 @@ impl MachoParser {
             )
             .with_rva(section.addr)
             .with_executable(Self::is_executable_section(segment_name, section_name))
-            .with_writable(Self::is_writable_section(segment_name)),
+            .with_writable(Self::is_writable_section(segment_name))
+            .with_loaded_data(!Self::is_zero_fill_section(section.flags)),
+        )
+    }
+
+    /// Whether a section's flags give it a zero-fill type (no bytes in the file).
+    fn is_zero_fill_section(flags: u32) -> bool {
+        use goblin::mach::constants::{
+            S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL, S_ZEROFILL, SECTION_TYPE,
+        };
+        matches!(
+            flags & SECTION_TYPE,
+            S_ZEROFILL | S_GB_ZEROFILL | S_THREAD_LOCAL_ZEROFILL
         )
     }
 
@@ -292,7 +304,12 @@ impl MachoParser {
     /// Parse from an already-parsed goblin Mach object (avoids double-parse).
     pub fn parse_from(&self, mach: &Mach, data: &[u8]) -> Result<ContainerInfo> {
         match mach {
-            Mach::Binary(macho) => self.parse_single_macho(macho),
+            Mach::Binary(macho) => Ok(self
+                .parse_single_macho(macho)?
+                .with_relocation_targets(super::relocations::macho_targets(macho, data))),
+            // A fat slice reports section offsets relative to the slice while
+            // strings are extracted from the whole file, so its string
+            // addresses cannot be matched; no targets are collected for it.
             Mach::Fat(fat) => self.parse_fat_binary(fat, data),
         }
     }
