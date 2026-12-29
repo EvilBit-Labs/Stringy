@@ -173,7 +173,9 @@ bench:
 #   INSTA_UPDATE=always cargo nextest run
 #   cargo insta accept          # review & commit updated snapshots
 
-# Generate all test fixtures via Zig cross-compilation
+# Regenerate the committed test fixtures via Zig cross-compilation. Run this
+# only after changing a fixture source or the Zig version, then commit the
+# binaries: the PE outputs are not byte-reproducible, so every run dirties them.
 [group('test')]
 gen-fixtures:
     just ensure-dir tests/fixtures
@@ -227,9 +229,9 @@ coverage:
 coverage-check:
     {{ mise_exec }} cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info --fail-under-lines 9.7
 
-# Full local CI parity check (gen-fixtures ensures compiled test binaries exist)
+# Full local CI parity check (compiled fixtures are committed; see gen-fixtures)
 [group('ci')]
-ci-check: pre-commit-run fmt-check lint-rust lint-rust-min gen-fixtures test-ci build-release audit coverage-check dist-check
+ci-check: pre-commit-run fmt-check lint-rust lint-rust-min test-ci build-release audit coverage-check dist-check
 
 # Development and Execution
 

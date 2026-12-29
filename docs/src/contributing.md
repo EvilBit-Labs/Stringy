@@ -18,9 +18,6 @@ We welcome contributions to Stringy! This guide will help you get started with d
 git clone https://github.com/EvilBit-Labs/Stringy
 cd Stringy
 
-# Generate test fixtures (ELF/PE/Mach-O via Zig cross-compilation)
-just gen-fixtures
-
 # Run the full check suite
 just check
 ```
@@ -135,9 +132,6 @@ just ci-check
 ### 3. Test Your Changes
 
 ```bash
-# Generate fixtures if needed
-just gen-fixtures
-
 # Run all tests
 just test
 

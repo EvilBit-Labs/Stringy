@@ -13,7 +13,7 @@ This directory contains pre-compiled binary test fixtures used for snapshot test
 | `test_unknown.bin`               | Non-ELF/PE/Mach-O blob with taggable URL string                                        | `just gen-fixtures` (committed to git)      |
 | `test_empty.bin`                 | Zero-byte file                                                                         | `just gen-fixtures` (committed to git)      |
 
-All compiled binary fixtures (ELF, PE, Mach-O) are gitignored and must be generated locally before running `just test`. The `test_empty.bin` and `test_unknown.bin` files are committed to git since they are platform-independent and deterministic.
+All fixtures are committed to git, so `just test` works from a fresh clone and CI does not build them. Regenerate the compiled ones (ELF, PE, Mach-O) only after changing a fixture source or the Zig version, and commit the new binaries with that change.
 
 ## Source
 
@@ -147,11 +147,12 @@ To intentionally upgrade:
    cargo insta accept
    ```
 
-3. Review the updated snapshots, commit `mise.toml` and the changed `.snap` files together.
+3. Review the updated snapshots, commit `mise.toml`, the regenerated fixtures and the changed `.snap` files together.
 
 ## Notes
 
-- Compiled binary fixtures (ELF, PE, Mach-O) are gitignored and must be regenerated after any change to `test_binary.c`
+- Compiled binary fixtures (ELF, PE, Mach-O) are committed and must be regenerated and re-committed after any change to a fixture source
+- The two PE fixtures are not byte-reproducible: `just gen-fixtures` changes them on every run even when nothing else changed
 - All fixtures are cross-compiled via Zig (managed by mise) -- no Docker or platform-specific compilers needed
 - `test_empty.bin` and `test_unknown.bin` are committed to git (platform-independent)
 - If you modify `test_binary.c`, rebuild all fixtures with `just gen-fixtures` and update snapshots

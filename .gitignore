@@ -133,6 +133,10 @@ tests/fixtures/*
 !tests/fixtures/test_binary_with_resources.rc
 !tests/fixtures/test_empty.bin
 !tests/fixtures/test_unknown.bin
+!tests/fixtures/test_binary_elf
+!tests/fixtures/test_binary_pe.exe
+!tests/fixtures/test_binary_with_resources.exe
+!tests/fixtures/test_binary_macho
 .claude.local.md
 
 # Git worktrees

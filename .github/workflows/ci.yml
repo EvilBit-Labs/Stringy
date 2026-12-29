@@ -76,26 +76,9 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just zig rust cargo-binstall cargo:cargo-nextest
+          install_args: just rust cargo-binstall cargo:cargo-nextest
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Compiled fixtures are gitignored and slow to build on a cold Zig cache,
-      # so reuse them until a source, the recipe or the pinned Zig changes.
-      - name: Cache test fixtures
-        id: fixtures
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            tests/fixtures/test_binary_elf
-            tests/fixtures/test_binary_pe.exe
-            tests/fixtures/test_binary_with_resources.exe
-            tests/fixtures/test_binary_macho
-          key: fixtures-${{ runner.os }}-${{ hashFiles('tests/fixtures/*.c', 'tests/fixtures/*.rc', 'justfile', 'mise.toml', 'mise.lock') }}
-
-      - name: Generate test fixtures
-        if: steps.fixtures.outputs.cache-hit != 'true'
-        run: just gen-fixtures
 
       - name: Run tests (all features)
         run: just test-ci
@@ -122,26 +105,9 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just zig rust cargo-binstall cargo:cargo-nextest
+          install_args: just rust cargo-binstall cargo:cargo-nextest
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Compiled fixtures are gitignored and slow to build on a cold Zig cache,
-      # so reuse them until a source, the recipe or the pinned Zig changes.
-      - name: Cache test fixtures
-        id: fixtures
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            tests/fixtures/test_binary_elf
-            tests/fixtures/test_binary_pe.exe
-            tests/fixtures/test_binary_with_resources.exe
-            tests/fixtures/test_binary_macho
-          key: fixtures-${{ runner.os }}-${{ hashFiles('tests/fixtures/*.c', 'tests/fixtures/*.rc', 'justfile', 'mise.toml', 'mise.lock') }}
-
-      - name: Generate test fixtures
-        if: steps.fixtures.outputs.cache-hit != 'true'
-        run: just gen-fixtures
 
       - name: Run tests (all features)
         run: just test-ci
@@ -156,26 +122,9 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          install_args: just zig rust cargo-binstall cargo:cargo-llvm-cov
+          install_args: just rust cargo-binstall cargo:cargo-llvm-cov
           cache: true
           github_token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Compiled fixtures are gitignored and slow to build on a cold Zig cache,
-      # so reuse them until a source, the recipe or the pinned Zig changes.
-      - name: Cache test fixtures
-        id: fixtures
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            tests/fixtures/test_binary_elf
-            tests/fixtures/test_binary_pe.exe
-            tests/fixtures/test_binary_with_resources.exe
-            tests/fixtures/test_binary_macho
-          key: fixtures-${{ runner.os }}-${{ hashFiles('tests/fixtures/*.c', 'tests/fixtures/*.rc', 'justfile', 'mise.toml', 'mise.lock') }}
-
-      - name: Generate test fixtures
-        if: steps.fixtures.outputs.cache-hit != 'true'
-        run: just gen-fixtures
 
       - name: Generate coverage
         run: just coverage
