@@ -4,6 +4,8 @@
 //! and UTF-16 string extraction across binary sections, applying noise filtering,
 //! deduplication, and semantic enrichment.
 
+use std::collections::BTreeSet;
+
 use crate::classification::extract_symbol_strings;
 use crate::types::{
     BinaryFormat, ContainerInfo, Encoding, FoundString, Result, SectionInfo, SectionType,
@@ -16,6 +18,7 @@ use super::dedup::{CanonicalString, deduplicate, found_string_to_occurrence};
 use super::filters::{CompositeNoiseFilter, FilterContext};
 use super::helpers::extract_ascii_utf8_strings;
 use super::pe_resources::extract_resource_strings;
+use super::referenced::{can_hold_referenced_strings, mark_referenced};
 use super::traits::{BasicExtractor, ExtractionConfig, StringExtractor};
 use super::utf16::{self, ByteOrder};
 
@@ -32,6 +35,8 @@ fn collect_all_strings(
     config: &ExtractionConfig,
 ) -> Result<Vec<FoundString>> {
     let mut all_strings = Vec::new();
+    let relocation_targets: BTreeSet<u64> =
+        container_info.relocation_targets.iter().copied().collect();
 
     // Sort sections by priority from config.section_priority
     let mut sections: Vec<_> = container_info.sections.iter().collect();
@@ -63,7 +68,10 @@ fn collect_all_strings(
         }
 
         // Extract strings from this section
-        let section_strings = extractor.extract_from_section(data, section, config)?;
+        let mut section_strings = extractor.extract_from_section(data, section, config)?;
+        if can_hold_referenced_strings(section) {
+            mark_referenced(&mut section_strings, &relocation_targets);
+        }
         all_strings.extend(section_strings);
     }
 

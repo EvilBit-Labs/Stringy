@@ -5,7 +5,7 @@ Stringy is built as a modular Rust library with a clear separation of concerns. 
 ## High-Level Architecture
 
 ```text
-Binary File -> Format Detection -> Container Parsing -> String Extraction -> Deduplication -> Classification -> Ranking -> Output
+Binary File -> Format Detection -> Container Parsing -> String Extraction -> Referenced Marking -> Deduplication -> Classification -> Ranking -> Output
 ```
 
 ## Core Components

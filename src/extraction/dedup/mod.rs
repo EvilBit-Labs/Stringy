@@ -59,6 +59,9 @@ pub struct StringOccurrence {
     pub confidence: f32,
     /// Length of the string in bytes
     pub length: u32,
+    /// Whether a relocated data pointer targets this occurrence
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub referenced: bool,
 }
 
 impl CanonicalString {
@@ -95,6 +98,7 @@ impl StringOccurrence {
             original_score: 0,
             confidence: 1.0,
             length,
+            referenced: false,
         }
     }
 
@@ -137,6 +141,13 @@ impl StringOccurrence {
     #[must_use]
     pub fn with_confidence(mut self, confidence: f32) -> Self {
         self.confidence = confidence;
+        self
+    }
+
+    /// Set whether a relocated data pointer targets this occurrence
+    #[must_use]
+    pub fn with_referenced(mut self, referenced: bool) -> Self {
+        self.referenced = referenced;
         self
     }
 }
@@ -260,7 +271,8 @@ pub fn found_string_to_occurrence(fs: FoundString) -> StringOccurrence {
     let mut occurrence = StringOccurrence::new(fs.offset, fs.source, fs.length)
         .with_original_tags(fs.tags)
         .with_original_score(fs.score)
-        .with_confidence(fs.confidence);
+        .with_confidence(fs.confidence)
+        .with_referenced(fs.referenced);
 
     if let Some(rva) = fs.rva {
         occurrence = occurrence.with_rva(rva);
@@ -280,7 +292,7 @@ impl CanonicalString {
     ///
     /// Uses the first occurrence's metadata as the representative, with merged
     /// tags and combined score. The highest confidence from all occurrences
-    /// is used.
+    /// is used, and the result is `referenced` if any occurrence is.
     ///
     /// # Returns
     ///
@@ -302,7 +314,8 @@ impl CanonicalString {
         )
         .with_tags(self.merged_tags.clone())
         .with_score(self.combined_score)
-        .with_confidence(max_confidence);
+        .with_confidence(max_confidence)
+        .with_referenced(self.occurrences.iter().any(|occ| occ.referenced));
 
         if let Some(rva) = first_occurrence.rva {
             fs = fs.with_rva(rva);

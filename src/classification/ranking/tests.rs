@@ -1,0 +1,256 @@
+//! Tests for the ranking engine
+
+use super::*;
+use crate::types::{Encoding, StringSource};
+
+fn make_section_info(section_type: SectionType) -> SectionInfo {
+    SectionInfo::new("test".to_string(), 0, 0, section_type, 1.0)
+}
+
+fn make_found_string(tags: Vec<Tag>, confidence: f32) -> FoundString {
+    FoundString::new(
+        "test".to_string(),
+        Encoding::Ascii,
+        0,
+        4,
+        StringSource::SectionData,
+    )
+    .with_tags(tags)
+    .with_confidence(confidence)
+}
+
+#[test]
+fn test_default_config_values() {
+    let config = RankingConfig::default();
+
+    assert_eq!(
+        config.section_weights.get(&SectionType::StringData),
+        Some(&100)
+    );
+    assert_eq!(
+        config.section_weights.get(&SectionType::ReadOnlyData),
+        Some(&70)
+    );
+    assert_eq!(
+        config.section_weights.get(&SectionType::Resources),
+        Some(&100)
+    );
+    assert_eq!(
+        config.section_weights.get(&SectionType::WritableData),
+        Some(&50)
+    );
+    assert_eq!(config.section_weights.get(&SectionType::Code), Some(&10));
+    assert_eq!(config.section_weights.get(&SectionType::Debug), Some(&30));
+    assert_eq!(config.section_weights.get(&SectionType::Other), Some(&20));
+
+    assert_eq!(config.tag_boosts.get(&Tag::Url), Some(&50));
+    assert_eq!(config.tag_boosts.get(&Tag::Domain), Some(&40));
+    assert_eq!(config.tag_boosts.get(&Tag::IPv4), Some(&45));
+    assert_eq!(config.tag_boosts.get(&Tag::IPv6), Some(&45));
+    assert_eq!(config.tag_boosts.get(&Tag::FilePath), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::RegistryPath), Some(&40));
+    assert_eq!(config.tag_boosts.get(&Tag::Guid), Some(&30));
+    assert_eq!(config.tag_boosts.get(&Tag::Email), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::DemangledSymbol), Some(&25));
+    assert_eq!(config.tag_boosts.get(&Tag::Import), Some(&60));
+    assert_eq!(config.tag_boosts.get(&Tag::Export), Some(&60));
+    assert_eq!(config.tag_boosts.get(&Tag::Version), Some(&40));
+    assert_eq!(config.tag_boosts.get(&Tag::Manifest), Some(&40));
+    assert_eq!(config.tag_boosts.get(&Tag::Resource), Some(&40));
+    assert_eq!(config.tag_boosts.get(&Tag::DylibPath), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::Rpath), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::RpathVariable), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::FrameworkPath), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::Base64), Some(&10));
+    assert_eq!(config.tag_boosts.get(&Tag::FormatString), Some(&15));
+    assert_eq!(config.tag_boosts.get(&Tag::UserAgent), Some(&20));
+    assert_eq!(config.tag_boosts.get(&Tag::Crypto), Some(&50));
+    assert_eq!(config.tag_boosts.get(&Tag::Network), Some(&45));
+    assert_eq!(config.tag_boosts.get(&Tag::FileIO), Some(&35));
+    assert_eq!(config.tag_boosts.get(&Tag::EntryPoint), Some(&40));
+
+    assert_eq!(config.noise_penalty_multiplier, 100);
+}
+
+#[test]
+fn test_crypto_tag_outranks_untagged_peer() {
+    let engine = RankingEngine::new(false);
+    let section_info = make_section_info(SectionType::StringData);
+
+    let mut crypto = make_found_string(vec![Tag::Crypto], 1.0);
+    let mut untagged = make_found_string(vec![], 1.0);
+    engine.calculate_score(&mut crypto, Some(&section_info));
+    engine.calculate_score(&mut untagged, Some(&section_info));
+
+    // The Crypto boost (+50) lifts the score at least 50 above an
+    // otherwise identical untagged string.
+    assert!(crypto.score >= untagged.score + 50);
+}
+
+#[test]
+fn test_score_calculation_high_value_url() {
+    let engine = RankingEngine::new(true);
+    let mut found_string = make_found_string(vec![Tag::Url], 0.9);
+    let section_info = make_section_info(SectionType::StringData);
+
+    engine.calculate_score(&mut found_string, Some(&section_info));
+
+    assert_eq!(found_string.score, 140);
+    assert_eq!(found_string.section_weight, Some(100));
+    assert_eq!(found_string.semantic_boost, Some(50));
+    assert_eq!(found_string.noise_penalty, Some(10));
+}
+
+#[test]
+fn test_score_calculation_file_path_code_section() {
+    let engine = RankingEngine::new(true);
+    let mut found_string = make_found_string(vec![Tag::FilePath], 0.6);
+    let section_info = make_section_info(SectionType::Code);
+
+    engine.calculate_score(&mut found_string, Some(&section_info));
+
+    // Note: (1.0 - 0.6) as f32 is ~0.39999998, so penalty is 39, not 40
+    assert_eq!(found_string.score, 6);
+    assert_eq!(found_string.section_weight, Some(10));
+    assert_eq!(found_string.semantic_boost, Some(35));
+    assert_eq!(found_string.noise_penalty, Some(39));
+}
+
+#[test]
+fn test_score_calculation_low_confidence_noise() {
+    let engine = RankingEngine::new(true);
+    let mut found_string = make_found_string(Vec::new(), 0.2);
+    let section_info = make_section_info(SectionType::Other);
+
+    engine.calculate_score(&mut found_string, Some(&section_info));
+
+    assert_eq!(found_string.score, -60);
+    assert_eq!(found_string.section_weight, Some(20));
+    assert_eq!(found_string.semantic_boost, Some(0));
+    assert_eq!(found_string.noise_penalty, Some(80));
+}
+
+#[test]
+fn test_multiple_tags_accumulate() {
+    let engine = RankingEngine::new(true);
+    let mut found_string = make_found_string(vec![Tag::Url, Tag::Domain], 1.0);
+    let section_info = make_section_info(SectionType::StringData);
+
+    engine.calculate_score(&mut found_string, Some(&section_info));
+
+    assert_eq!(found_string.semantic_boost, Some(90));
+    assert_eq!(found_string.score, 190);
+}
+
+#[test]
+fn test_debug_mode_population() {
+    let section_info = make_section_info(SectionType::StringData);
+
+    let mut debug_string = make_found_string(vec![Tag::Url], 0.9);
+    let debug_engine = RankingEngine::new(true);
+    debug_engine.calculate_score(&mut debug_string, Some(&section_info));
+
+    assert!(debug_string.section_weight.is_some());
+    assert!(debug_string.semantic_boost.is_some());
+    assert!(debug_string.noise_penalty.is_some());
+
+    let mut release_string = make_found_string(vec![Tag::Url], 0.9);
+    let release_engine = RankingEngine::new(false);
+    release_engine.calculate_score(&mut release_string, Some(&section_info));
+
+    assert!(release_string.section_weight.is_none());
+    assert!(release_string.semantic_boost.is_none());
+    assert!(release_string.noise_penalty.is_none());
+}
+
+#[test]
+fn test_ranking_sorting() {
+    let engine = RankingEngine::new(false);
+    let mut strings = vec![
+        make_found_string(Vec::new(), 1.0).with_score(10),
+        make_found_string(Vec::new(), 1.0).with_score(50),
+        make_found_string(Vec::new(), 1.0).with_score(30),
+        make_found_string(Vec::new(), 1.0).with_score(5),
+        make_found_string(Vec::new(), 1.0).with_score(40),
+    ];
+
+    engine.rank_strings(&mut strings);
+
+    let scores: Vec<i32> = strings.iter().map(|item| item.score).collect();
+    assert_eq!(scores, vec![50, 40, 30, 10, 5]);
+}
+
+#[test]
+fn test_edge_cases() {
+    let engine = RankingEngine::new(true);
+
+    let mut no_section_info = make_found_string(vec![Tag::Url], 1.0);
+    engine.calculate_score(&mut no_section_info, None);
+    assert_eq!(no_section_info.section_weight, Some(20));
+
+    let mut rpath_variable_string = make_found_string(vec![Tag::RpathVariable], 1.0);
+    engine.calculate_score(&mut rpath_variable_string, None);
+    assert_eq!(rpath_variable_string.semantic_boost, Some(35));
+
+    let mut zero_confidence = make_found_string(Vec::new(), 0.0);
+    engine.calculate_score(&mut zero_confidence, None);
+    assert_eq!(zero_confidence.noise_penalty, Some(100));
+
+    let mut full_confidence = make_found_string(Vec::new(), 1.0);
+    engine.calculate_score(&mut full_confidence, None);
+    assert_eq!(full_confidence.noise_penalty, Some(0));
+}
+
+fn score_pair(engine: &RankingEngine, tags: Vec<Tag>) -> (FoundString, FoundString) {
+    let section = make_section_info(SectionType::StringData);
+    let mut plain = make_found_string(tags, 0.9);
+    let mut referenced = plain.clone().with_referenced(true);
+    engine.calculate_score(&mut plain, Some(&section));
+    engine.calculate_score(&mut referenced, Some(&section));
+    (plain, referenced)
+}
+
+#[test]
+fn referenced_string_scores_exactly_fifty_above_its_unreferenced_twin() {
+    let (plain, referenced) = score_pair(&RankingEngine::new(false), Vec::new());
+
+    assert_eq!(referenced.score - plain.score, 50);
+}
+
+#[test]
+fn referenced_boost_adds_to_tag_boosts() {
+    let (plain, referenced) = score_pair(&RankingEngine::new(false), vec![Tag::Url]);
+    let (untagged, _) = score_pair(&RankingEngine::new(false), Vec::new());
+
+    assert!(plain.score > untagged.score, "the tag boost must apply");
+    assert_eq!(referenced.score - plain.score, 50);
+}
+
+#[test]
+fn referenced_boost_is_reported_in_the_debug_semantic_boost() {
+    let (plain, referenced) = score_pair(&RankingEngine::new(true), vec![Tag::Url]);
+
+    assert_eq!(
+        referenced.semantic_boost.expect("debug field")
+            - plain.semantic_boost.expect("debug field"),
+        50
+    );
+    for string in [&plain, &referenced] {
+        let components = string.section_weight.expect("debug field")
+            + string.semantic_boost.expect("debug field")
+            - string.noise_penalty.expect("debug field");
+        assert_eq!(string.score, components);
+    }
+}
+
+#[test]
+fn test_referenced_boost_saturates_instead_of_overflowing() {
+    let mut config = RankingConfig::default();
+    config.tag_boosts.insert(Tag::Url, i32::MAX - 20);
+    let engine = RankingEngine::with_config(config, false);
+    let mut found_string = make_found_string(vec![Tag::Url], 1.0).with_referenced(true);
+
+    engine.calculate_score(&mut found_string, None);
+
+    assert_eq!(found_string.score, i32::MAX);
+}

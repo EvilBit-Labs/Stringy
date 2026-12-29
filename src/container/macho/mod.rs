@@ -241,10 +241,20 @@ impl MachoParser {
                 weight,
             )
             .with_rva(section.addr)
-            .with_executable(Self::is_executable_section(segment_name, section_name))
+            .with_executable(
+                Self::is_executable_section(segment_name, section_name)
+                    || Self::has_instructions(section.flags),
+            )
             .with_writable(Self::is_writable_section(segment_name))
             .with_loaded_data(!Self::is_zero_fill_section(section.flags)),
         )
+    }
+
+    /// Whether a section's flags say it holds machine instructions. Unlike
+    /// its name, the flags are what the loader and linker act on.
+    fn has_instructions(flags: u32) -> bool {
+        use goblin::mach::constants::{S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS};
+        flags & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS) != 0
     }
 
     /// Whether a section's flags give it a zero-fill type (no bytes in the file).

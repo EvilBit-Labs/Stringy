@@ -50,7 +50,7 @@ The ELF parser now provides comprehensive symbol extraction with:
 4. **Symbol-to-Library Mapping**: Maps imported symbols to their providing libraries
 
    - Uses ELF version tables (versym and verneed) for best-effort attribution
-   - Process: versym index → verneed entry → library filename
+   - Process: versym index -> verneed entry -> library filename
    - Falls back to heuristics for unversioned symbols (e.g., common libc symbols)
    - Returns `None` when version information is unavailable or ambiguous
 
@@ -112,7 +112,7 @@ The ELF parser implements symbol-to-library mapping using ELF version informatio
 
    - Index 0 (VER_NDX_LOCAL): Local symbol, not available externally
    - Index 1 (VER_NDX_GLOBAL): Global symbol, no specific version
-   - Index ≥ 2: Versioned symbol, references verneed entry
+   - Index >= 2: Versioned symbol, references verneed entry
 
 2. **Version Needed Table (verneed)**: Lists library dependencies with version requirements
 
@@ -123,7 +123,7 @@ The ELF parser implements symbol-to-library mapping using ELF version informatio
 3. **Mapping Process**:
 
    ```
-   Symbol → versym[sym_index] → version_index → verneed lookup → library_name
+   Symbol -> versym[sym_index] -> version_index -> verneed lookup -> library_name
    ```
 
 4. **Fallback Strategies**:
@@ -392,6 +392,18 @@ fn calculate_section_weight(format: BinaryFormat, section_type: SectionType) -> 
     }
 }
 ```
+
+### Referenced Strings
+
+Each parser collects the addresses that relocated data pointers point at, and extraction marks the strings found at those addresses as referenced (see [Ranking](./ranking.md#referenced-strings)).
+
+| Format | Relocations read                                                            | Not read                                                        |
+| ------ | --------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| ELF    | Relative dynamic relocations (`R_*_RELATIVE`) for x86-64, x86, AArch64, ARM | Packed `DT_RELR` relocations, object files, other architectures |
+| PE     | Base relocations of type `DIR64` and `HIGHLOW`                              | Other base relocation types                                     |
+| Mach-O | Pointer-type entries of the `LC_DYLD_INFO` rebase table                     | Chained fixups, bind tables, fat binaries                       |
+
+Strings scanned from zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) and from ELF sections that are not mapped at run time (`.comment`, `.debug_str`) are never marked: those sections have no loaded bytes of their own. Bytes in code sections are never marked either, because pointers into code lead to functions.
 
 ## Format Detection
 
