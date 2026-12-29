@@ -1,8 +1,9 @@
 //! Tests for relocation target collection
 
 use super::*;
-use crate::container::{ContainerParser, ElfParser};
+use crate::container::{ContainerParser, ElfParser, PeParser};
 use goblin::Object;
+use goblin::pe::relocation::IMAGE_REL_BASED_ABSOLUTE;
 
 const FIXTURE_URL: &[u8] = b"https://github.com/EvilBit-Labs/Stringy";
 
@@ -147,4 +148,67 @@ fn elf_sections_without_file_bytes_or_mapping_are_not_loaded_data() {
     assert!(!has_loaded_data(&info, ".bss"));
     assert!(!has_loaded_data(&info, ".comment"));
     assert!(has_loaded_data(&info, ".rodata"));
+}
+
+const PE_IMAGE_BASE: u64 = 0x1_4000_0000;
+
+#[test]
+fn pe_fixture_targets_include_the_url_string_rva() {
+    let data = read_fixture("test_binary_pe.exe");
+    let info = PeParser::new().parse(&data).expect("fixture must parse");
+
+    let url_rva = address_of(&info, find_offset(&data, FIXTURE_URL));
+
+    assert!(info.relocation_targets.contains(&url_rva));
+}
+
+#[test]
+fn pe_dir64_and_highlow_slots_yield_image_relative_targets() {
+    let words = [
+        (0x2000, IMAGE_REL_BASED_DIR64 as u8),
+        (0x2008, IMAGE_REL_BASED_HIGHLOW as u8),
+    ];
+
+    let targets = pe_slot_targets(words.into_iter(), PE_IMAGE_BASE, |rva, is_64| {
+        assert_eq!(is_64, rva == 0x2000);
+        Some(PE_IMAGE_BASE + u64::from(rva) + 0x10)
+    });
+
+    assert_eq!(targets, vec![0x2010, 0x2018]);
+}
+
+#[test]
+fn pe_absolute_padding_words_contribute_no_targets() {
+    let words = [(0x2000, IMAGE_REL_BASED_ABSOLUTE as u8)];
+
+    let targets = pe_slot_targets(words.into_iter(), PE_IMAGE_BASE, |_, _| {
+        panic!("padding words must not be read")
+    });
+
+    assert!(targets.is_empty());
+}
+
+#[test]
+fn pe_slot_value_below_the_image_base_contributes_no_target() {
+    let words = [(0x2000, IMAGE_REL_BASED_DIR64 as u8)];
+
+    let targets = pe_slot_targets(words.into_iter(), PE_IMAGE_BASE, |_, _| Some(0x1000));
+
+    assert!(targets.is_empty());
+}
+
+#[test]
+fn pe_without_a_relocation_directory_yields_no_targets() {
+    let mut data = read_fixture("test_binary_pe.exe");
+    let pe_header = u32::from_le_bytes(data[0x3c..0x40].try_into().expect("4 bytes")) as usize;
+    // PE32+ optional header starts 24 bytes in; its data directories start at
+    // 112, and the base relocation directory is entry 5 of 8 bytes each.
+    let reloc_dir = pe_header + 24 + 112 + 5 * 8;
+    data[reloc_dir..reloc_dir + 8].fill(0);
+
+    let info = PeParser::new()
+        .parse(&data)
+        .expect("fixture must still parse");
+
+    assert!(info.relocation_targets.is_empty());
 }

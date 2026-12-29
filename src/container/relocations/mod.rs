@@ -13,6 +13,8 @@ use goblin::elf::Elf;
 use goblin::elf::header::{EM_386, EM_AARCH64, EM_ARM, EM_X86_64};
 use goblin::elf::program_header::PT_LOAD;
 use goblin::elf::reloc::{R_386_RELATIVE, R_AARCH64_RELATIVE, R_ARM_RELATIVE, R_X86_64_RELATIVE};
+use goblin::pe::PE;
+use goblin::pe::relocation::{IMAGE_REL_BASED_DIR64, IMAGE_REL_BASED_HIGHLOW};
 
 /// Reads one pointer-sized value from `data` at `offset`.
 fn read_pointer(data: &[u8], offset: u64, is_64: bool, little_endian: bool) -> Option<u64> {
@@ -82,6 +84,61 @@ pub(crate) fn elf_targets(elf: &Elf, data: &[u8]) -> Vec<u64> {
     relative_targets(entries, |slot| {
         let offset = elf_file_offset(elf, slot)?;
         read_pointer(data, offset, elf.is_64, elf.little_endian)
+    })
+}
+
+/// Resolves PE base relocation words to image-relative targets.
+///
+/// Each word is a slot RVA and a relocation type. `read_slot` is given the
+/// slot RVA and whether to read 64 bits. Padding and other word types are
+/// skipped, and so is a stored value below the image base.
+fn pe_slot_targets(
+    words: impl Iterator<Item = (u32, u8)>,
+    image_base: u64,
+    read_slot: impl Fn(u32, bool) -> Option<u64>,
+) -> Vec<u64> {
+    words
+        .filter_map(|(slot_rva, reloc_type)| {
+            let is_64 = match u16::from(reloc_type) {
+                IMAGE_REL_BASED_DIR64 => true,
+                IMAGE_REL_BASED_HIGHLOW => false,
+                _ => return None,
+            };
+            read_slot(slot_rva, is_64)?.checked_sub(image_base)
+        })
+        .collect()
+}
+
+/// Maps a PE RVA to a file offset through the section table.
+fn pe_file_offset(pe: &PE, rva: u32) -> Option<u64> {
+    pe.sections.iter().find_map(|section| {
+        let delta = rva.checked_sub(section.virtual_address)?;
+        (delta < section.size_of_raw_data)
+            .then(|| u64::from(section.pointer_to_raw_data) + u64::from(delta))
+    })
+}
+
+/// Collects the image-relative addresses that a PE's base relocations point at.
+pub(crate) fn pe_targets(pe: &PE, data: &[u8]) -> Vec<u64> {
+    let Some(relocations) = pe.relocation_data.as_ref() else {
+        return Vec::new();
+    };
+    // A malformed block or word ends that walk; what came before is kept.
+    let words = relocations
+        .blocks()
+        .map_while(Result::ok)
+        .flat_map(|block| {
+            block
+                .words()
+                .map_while(Result::ok)
+                .filter_map(|word| {
+                    let slot_rva = block.rva.checked_add(u32::from(word.offset()))?;
+                    Some((slot_rva, word.reloc_type()))
+                })
+                .collect::<Vec<_>>()
+        });
+    pe_slot_targets(words, pe.image_base, |slot_rva, is_64| {
+        read_pointer(data, pe_file_offset(pe, slot_rva)?, is_64, true)
     })
 }
 

@@ -346,13 +346,10 @@ impl PeParser {
             }
         };
 
-        Ok(ContainerInfo::new(
-            BinaryFormat::Pe,
-            sections,
-            imports,
-            exports,
-            resources,
-        ))
+        Ok(
+            ContainerInfo::new(BinaryFormat::Pe, sections, imports, exports, resources)
+                .with_relocation_targets(super::relocations::pe_targets(pe, data)),
+        )
     }
 }
 
