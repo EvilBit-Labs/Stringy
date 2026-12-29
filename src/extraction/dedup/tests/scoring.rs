@@ -211,6 +211,7 @@ fn test_length_preservation() {
             section: None,
             length: 8, // 4 characters * 2 bytes = 8 bytes
             tags: vec![],
+            referenced: false,
             score: 10,
             section_weight: None,
             semantic_boost: None,
@@ -228,6 +229,7 @@ fn test_length_preservation() {
             section: None,
             length: 8,
             tags: vec![],
+            referenced: false,
             score: 15,
             section_weight: None,
             semantic_boost: None,

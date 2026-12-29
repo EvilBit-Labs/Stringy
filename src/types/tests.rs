@@ -187,3 +187,48 @@ fn test_tag_display_renders_cli_name_and_round_trips() {
     assert_eq!(Tag::DemangledSymbol.to_string(), "demangled");
     assert_eq!(Tag::UserAgent.to_string(), "user-agent-ish");
 }
+
+#[test]
+fn test_found_string_referenced_is_omitted_from_json_when_false() {
+    let json = serde_json::to_string(&create_test_found_string()).expect("Serialization failed");
+
+    assert!(!json.contains("referenced"));
+}
+
+#[test]
+fn test_found_string_referenced_is_serialized_when_true() {
+    let found_string = create_test_found_string().with_referenced(true);
+
+    let json = serde_json::to_string(&found_string).expect("Serialization failed");
+
+    assert!(json.contains("\"referenced\":true"));
+}
+
+#[test]
+fn test_found_string_without_referenced_key_deserializes_as_unreferenced() {
+    let json = serde_json::to_string(&create_test_found_string()).expect("Serialization failed");
+
+    let parsed: FoundString = serde_json::from_str(&json).expect("Deserialization failed");
+
+    assert!(!parsed.referenced);
+}
+
+#[test]
+fn test_container_info_relocation_targets_default_empty_and_builder_replaces() {
+    let info = ContainerInfo::new(BinaryFormat::Elf, Vec::new(), Vec::new(), Vec::new(), None);
+    assert!(info.relocation_targets.is_empty());
+
+    let info = info.with_relocation_targets(vec![0x1000, 0x2000]);
+
+    assert_eq!(info.relocation_targets, vec![0x1000, 0x2000]);
+}
+
+#[test]
+fn test_section_info_has_loaded_data_by_default_and_builder_clears() {
+    let section = SectionInfo::new(".bss".to_string(), 0, 16, SectionType::Other, 1.0);
+    assert!(section.has_loaded_data);
+
+    let section = section.with_loaded_data(false);
+
+    assert!(!section.has_loaded_data);
+}

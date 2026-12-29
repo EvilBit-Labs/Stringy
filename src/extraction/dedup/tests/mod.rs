@@ -43,6 +43,7 @@ fn create_test_string(
         section,
         length,
         tags,
+        referenced: false,
         score,
         section_weight: None,
         semantic_boost: None,

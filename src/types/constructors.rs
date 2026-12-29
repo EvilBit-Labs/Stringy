@@ -24,7 +24,15 @@ impl ContainerInfo {
             imports,
             exports,
             resources,
+            relocation_targets: Vec::new(),
         }
+    }
+
+    /// Sets the addresses that relocated data pointers point at
+    #[must_use]
+    pub fn with_relocation_targets(mut self, relocation_targets: Vec<u64>) -> Self {
+        self.relocation_targets = relocation_targets;
+        self
     }
 }
 
@@ -47,7 +55,15 @@ impl SectionInfo {
             is_executable: false,
             is_writable: false,
             weight,
+            has_loaded_data: true,
         }
+    }
+
+    /// Sets whether the section has file bytes of its own and is mapped at run time
+    #[must_use]
+    pub fn with_loaded_data(mut self, has_loaded_data: bool) -> Self {
+        self.has_loaded_data = has_loaded_data;
+        self
     }
 
     /// Sets the Relative Virtual Address

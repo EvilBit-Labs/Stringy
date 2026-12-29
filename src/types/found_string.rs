@@ -34,6 +34,7 @@ impl FoundString {
             section: None,
             length,
             tags: Vec::new(),
+            referenced: false,
             score: 0,
             section_weight: None,
             semantic_boost: None,
@@ -62,6 +63,13 @@ impl FoundString {
     #[must_use]
     pub fn with_tags(mut self, tags: Vec<Tag>) -> Self {
         self.tags = tags;
+        self
+    }
+
+    /// Sets whether evidence in the binary points at this string
+    #[must_use]
+    pub fn with_referenced(mut self, referenced: bool) -> Self {
+        self.referenced = referenced;
         self
     }
 
