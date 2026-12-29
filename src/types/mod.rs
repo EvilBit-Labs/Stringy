@@ -351,9 +351,10 @@ pub struct FoundString {
     /// Semantic classification boost to the final score (debug only)
     ///
     /// When debug mode is enabled, this field contains the score boost applied based on
-    /// semantic tags (URLs, file paths, GUIDs, etc.). Strings with valuable semantic
-    /// meaning receive positive boosts. This is `None` unless explicitly populated by
-    /// the ranking system in debug mode.
+    /// semantic tags (URLs, file paths, GUIDs, etc.), plus the fixed boost for a
+    /// `referenced` string. Strings with valuable semantic meaning receive positive
+    /// boosts. This is `None` unless explicitly populated by the ranking system in
+    /// debug mode.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub semantic_boost: Option<i32>,
     /// Noise penalty applied to the final score (debug only)

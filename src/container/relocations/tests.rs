@@ -212,3 +212,49 @@ fn pe_without_a_relocation_directory_yields_no_targets() {
 
     assert!(info.relocation_targets.is_empty());
 }
+
+/// A 32-bit little-endian x86 ELF with one `R_386_RELATIVE` REL entry.
+///
+/// One `PT_LOAD` maps the whole file at 0x1000, so address = 0x1000 + offset.
+fn rel_elf32(slot_value: u32) -> Vec<u8> {
+    let words =
+        |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let mut file = vec![0x7f, b'E', b'L', b'F', 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    file.extend([3u16, 3].iter().flat_map(|v| v.to_le_bytes())); // ET_DYN, EM_386
+    file.extend(words(&[1, 0, 0x34, 0, 0])); // version, entry, phoff, shoff, flags
+    file.extend(
+        [52u16, 32, 2, 40, 0, 0]
+            .iter()
+            .flat_map(|v| v.to_le_bytes()),
+    );
+    // PT_LOAD: whole file. PT_DYNAMIC: the dynamic table at 0x80.
+    file.extend(words(&[1, 0, 0x1000, 0x1000, 0xac, 0xac, 6, 0x1000]));
+    file.extend(words(&[2, 0x80, 0x1080, 0x1080, 0x20, 0x20, 6, 4]));
+    file.resize(0x80, 0);
+    // DT_REL at 0x10a0, DT_RELSZ 8, DT_RELENT 8, DT_NULL.
+    file.extend(words(&[17, 0x10a0, 18, 8, 19, 8, 0, 0]));
+    file.extend(words(&[0x10a8, R_386_RELATIVE])); // slot address, r_info
+    file.extend(words(&[slot_value]));
+    file
+}
+
+#[test]
+fn elf_rel_entry_targets_the_value_stored_in_its_slot() {
+    let data = rel_elf32(0x1234);
+    let elf = Elf::parse(&data).expect("hand-built ELF must parse");
+    assert_eq!(elf.dynrels.len(), 1, "the REL table must be found");
+
+    assert_eq!(elf_targets(&elf, &data), vec![0x1234]);
+}
+
+#[test]
+fn extents_resolve_only_addresses_inside_a_file_backed_range() {
+    let extents = Extents::new(vec![(0x3000, 0x10, 0x300), (0x1000, 0x20, 0x100)]);
+
+    assert_eq!(extents.file_offset(0x1000), Some(0x100));
+    assert_eq!(extents.file_offset(0x101f), Some(0x11f));
+    assert_eq!(extents.file_offset(0x1020), None);
+    assert_eq!(extents.file_offset(0x300f), Some(0x30f));
+    assert_eq!(extents.file_offset(0xfff), None);
+    assert_eq!(extents.file_offset(u64::MAX), None);
+}

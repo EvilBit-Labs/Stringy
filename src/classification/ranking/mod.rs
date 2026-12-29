@@ -7,6 +7,8 @@
 //!   receive higher base scores than strings from low-value sections (e.g., code, debug)
 //! - **Semantic tag boosts**: Strings with meaningful semantic tags (e.g., URLs, IPs,
 //!   imports/exports) receive additional score boosts
+//! - **Referenced boost**: Strings that a relocated data pointer targets receive a
+//!   fixed boost, counted as part of the semantic boost
 //! - **Noise penalties**: Strings with low confidence scores are penalized to reduce
 //!   false positives and noisy output
 //!
@@ -165,6 +167,7 @@ impl Default for RankingConfig {
 /// - Section weights from `RankingConfig`, based on the `SectionType` and
 ///   per-section `SectionInfo::weight`.
 /// - Semantic tag boosts from `RankingConfig::tag_boosts`.
+/// - A fixed boost for strings with `FoundString::referenced` set.
 /// - A noise penalty derived from `FoundString::confidence` and
 ///   `RankingConfig::noise_penalty_multiplier`.
 ///

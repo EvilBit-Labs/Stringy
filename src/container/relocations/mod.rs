@@ -62,15 +62,42 @@ fn elf_relative_type(machine: u16) -> Option<u32> {
     }
 }
 
-/// Maps an ELF virtual address to a file offset through the loadable segments.
-fn elf_file_offset(elf: &Elf, address: u64) -> Option<u64> {
-    elf.program_headers
-        .iter()
-        .filter(|ph| ph.p_type == PT_LOAD)
-        .find_map(|ph| {
-            let delta = address.checked_sub(ph.p_vaddr)?;
-            (delta < ph.p_filesz).then(|| ph.p_offset.checked_add(delta))?
-        })
+/// File-backed address ranges, for mapping a slot address to a file offset.
+///
+/// Sorted so each lookup is a binary search: section and segment counts come
+/// from the file, and so does the number of slots looked up.
+struct Extents(Vec<(u64, u64, u64)>);
+
+impl Extents {
+    /// Takes `(start address, file-backed length, file offset)` ranges.
+    fn new(mut ranges: Vec<(u64, u64, u64)>) -> Self {
+        ranges.sort_unstable();
+        Self(ranges)
+    }
+
+    // shortcut: only the nearest range starting at or below the address is
+    // checked, so overlapping ranges (malformed input) can miss a slot;
+    // upgrade to an interval structure if that ever matters.
+    fn file_offset(&self, address: u64) -> Option<u64> {
+        let index = self
+            .0
+            .partition_point(|&(start, _, _)| start <= address)
+            .checked_sub(1)?;
+        let &(start, length, offset) = self.0.get(index)?;
+        let delta = address.checked_sub(start)?;
+        (delta < length).then(|| offset.checked_add(delta))?
+    }
+}
+
+/// The file-backed ranges of an ELF's loadable segments.
+fn elf_extents(elf: &Elf) -> Extents {
+    Extents::new(
+        elf.program_headers
+            .iter()
+            .filter(|ph| ph.p_type == PT_LOAD)
+            .map(|ph| (ph.p_vaddr, ph.p_filesz, ph.p_offset))
+            .collect(),
+    )
 }
 
 /// Collects the virtual addresses that an ELF's relative dynamic relocations
@@ -85,8 +112,9 @@ pub(crate) fn elf_targets(elf: &Elf, data: &[u8]) -> Vec<u64> {
         .chain(elf.dynrels.iter())
         .filter(|reloc| reloc.r_type == relative_type)
         .map(|reloc| (reloc.r_offset, reloc.r_addend));
+    let extents = elf_extents(elf);
     relative_targets(entries, |slot| {
-        let offset = elf_file_offset(elf, slot)?;
+        let offset = extents.file_offset(slot)?;
         read_pointer(data, offset, elf.is_64, elf.little_endian)
     })
 }
@@ -113,13 +141,20 @@ fn pe_slot_targets(
         .collect()
 }
 
-/// Maps a PE RVA to a file offset through the section table.
-fn pe_file_offset(pe: &PE, rva: u32) -> Option<u64> {
-    pe.sections.iter().find_map(|section| {
-        let delta = rva.checked_sub(section.virtual_address)?;
-        (delta < section.size_of_raw_data)
-            .then(|| u64::from(section.pointer_to_raw_data) + u64::from(delta))
-    })
+/// The file-backed ranges of a PE's sections, keyed by RVA.
+fn pe_extents(pe: &PE) -> Extents {
+    Extents::new(
+        pe.sections
+            .iter()
+            .map(|section| {
+                (
+                    u64::from(section.virtual_address),
+                    u64::from(section.size_of_raw_data),
+                    u64::from(section.pointer_to_raw_data),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Collects the image-relative addresses that a PE's base relocations point at.
@@ -141,8 +176,9 @@ pub(crate) fn pe_targets(pe: &PE, data: &[u8]) -> Vec<u64> {
                 })
                 .collect::<Vec<_>>()
         });
+    let extents = pe_extents(pe);
     pe_slot_targets(words, pe.image_base, |slot_rva, is_64| {
-        read_pointer(data, pe_file_offset(pe, slot_rva)?, is_64, true)
+        read_pointer(data, extents.file_offset(u64::from(slot_rva))?, is_64, true)
     })
 }
 

@@ -13,10 +13,10 @@ use crate::types::{ContainerInfo, FoundString, StringSource};
 /// A pointer may land past the start of a string (linkers merge a literal
 /// into the tail of a longer one), so the whole range counts.
 pub(super) fn mark_referenced(strings: &mut [FoundString], container_info: &ContainerInfo) {
-    if container_info.relocation_targets.is_empty() {
+    let targets: BTreeSet<u64> = container_info.relocation_targets.iter().copied().collect();
+    if targets.is_empty() {
         return;
     }
-    let targets: BTreeSet<u64> = container_info.relocation_targets.iter().copied().collect();
     // Zero-fill sections are scanned from whatever file bytes sit at their
     // offset, yet carry real addresses that overlap other sections' targets.
     let unloaded_sections: HashSet<&str> = container_info

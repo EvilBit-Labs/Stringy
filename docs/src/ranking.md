@@ -60,6 +60,8 @@ A string that is **not** marked may still be used. Code usually reaches a string
 - ELF object files (`.o`) and unrecognized formats
 - Anything run with `--raw`, which skips ranking
 
+When the same text appears at more than one address, only its first occurrence is checked, so a pointer at a later copy does not mark the string.
+
 ## Noise Penalty
 
 Various factors indicate low-quality or noisy strings, and receive penalties. The penalty is derived from each string's confidence value (0.0-1.0): lower confidence produces a larger penalty.
