@@ -121,3 +121,152 @@ mod x86 {
         assert_eq!(targets, [0x1017]);
     }
 }
+
+/// AArch64 instruction words, written as the sweeps read them.
+mod aarch64 {
+    use super::super::aarch64_fallback;
+    use super::*;
+
+    /// `adrp x0, <page of pc + 0x1000>`
+    const ADRP_X0: u32 = 0xB000_0000;
+    /// `adrp x19, <page of pc + 0x1000>`
+    const ADRP_X19: u32 = 0xB000_0013;
+    /// `add x0, x0, #0x10`
+    const ADD_X0_X0: u32 = 0x9100_4000;
+    /// `add x0, x19, #0x10`
+    const ADD_X0_X19: u32 = 0x9100_4260;
+    /// `add x0, x0, #1, lsl #12`
+    const ADD_X0_X0_SHIFTED: u32 = 0x9140_0400;
+    /// `add w0, w0, #0x10`
+    const ADD_W0_W0: u32 = 0x1100_4000;
+    /// `adr x0, pc + 8`
+    const ADR_FORWARD: u32 = 0x1000_0040;
+    /// `adr x0, pc - 4`
+    const ADR_BACKWARD: u32 = 0x10FF_FFE0;
+    /// `ldr x0, [x0, #16]`
+    const LDR_X0_X0: u32 = 0xF940_0800;
+    /// `cbz x1, pc + 8`
+    const CBZ_X1: u32 = 0xB400_0041;
+
+    fn bytes(words: &[u32]) -> Vec<u8> {
+        words.iter().flat_map(|word| word.to_le_bytes()).collect()
+    }
+
+    /// What every sweep compiled into this build finds in `words`. The two
+    /// agree on each case here; where they may differ, a test names one.
+    fn swept(words: &[u32]) -> Vec<u64> {
+        let code = bytes(words);
+        let fallback = aarch64_fallback::sweep(&code, SECTION_ADDRESS);
+        #[cfg(feature = "disasm-arm64")]
+        assert_eq!(
+            super::super::aarch64::sweep(&code, SECTION_ADDRESS),
+            fallback
+        );
+        fallback
+    }
+
+    #[test]
+    fn test_sweep_returns_the_address_an_adrp_and_add_pair_forms() {
+        assert_eq!(swept(&[ADRP_X0, ADD_X0_X0]), [0x2010]);
+    }
+
+    #[test]
+    fn test_sweep_applies_the_shift_of_an_add_immediate() {
+        assert_eq!(swept(&[ADRP_X0, ADD_X0_X0_SHIFTED]), [0x3000]);
+    }
+
+    #[test]
+    fn test_sweep_returns_the_address_an_adr_forms() {
+        // The second ADR sits at 0x1004.
+        assert_eq!(swept(&[ADR_FORWARD, ADR_BACKWARD]), [0x1008, 0x1000]);
+    }
+
+    #[test]
+    fn test_sweep_keeps_a_page_across_a_conditional_branch() {
+        assert_eq!(swept(&[ADRP_X19, CBZ_X1, ADD_X0_X19]), [0x2010]);
+    }
+
+    #[test]
+    fn test_sweep_ignores_an_address_read_through_a_pointer_slot() {
+        assert!(swept(&[ADRP_X0, LDR_X0_X0]).is_empty());
+    }
+
+    #[test]
+    fn test_sweep_ignores_an_add_with_no_page_in_its_source() {
+        assert!(swept(&[ADD_X0_X0, ADRP_X19, ADD_X0_X0]).is_empty());
+    }
+
+    #[test]
+    fn test_sweep_ignores_a_32_bit_add() {
+        assert!(swept(&[ADRP_X0, ADD_W0_W0]).is_empty());
+    }
+
+    #[test]
+    fn test_sweep_uses_a_page_once() {
+        assert_eq!(swept(&[ADRP_X0, ADD_X0_X0, ADD_X0_X0]), [0x2010]);
+    }
+
+    #[test]
+    fn test_fallback_sweep_drops_a_page_after_its_lifetime() {
+        let mut words = vec![ADRP_X19];
+        words.extend([CBZ_X1; 8]);
+        words.push(ADD_X0_X19);
+
+        assert!(aarch64_fallback::sweep(&bytes(&words), SECTION_ADDRESS).is_empty());
+    }
+
+    #[test]
+    fn test_fallback_sweep_survives_garbage_and_truncated_input() {
+        let data = garbage();
+
+        for cut in [0, 1, 3, 4, 5, data.len()] {
+            aarch64_fallback::sweep(&data[..cut], SECTION_ADDRESS);
+        }
+        aarch64_fallback::sweep(&data, u64::MAX - 8);
+    }
+
+    #[test]
+    fn test_collect_sweeps_aarch64_code() {
+        let data = bytes(&[ADRP_X0, ADD_X0_X0]);
+        let sections = [code_section(0, 8)];
+
+        let targets = collect(&data, &sections, Some(CodeArch::Aarch64));
+
+        assert_eq!(targets, [0x2010]);
+    }
+
+    #[cfg(feature = "disasm-arm64")]
+    mod decoded {
+        use super::super::super::aarch64::sweep;
+        use super::*;
+
+        /// `mov x0, x1`
+        const MOV_X0_X1: u32 = 0xAA01_03E0;
+        /// `bl pc + 8`
+        const BL: u32 = 0x9400_0002;
+
+        #[test]
+        fn test_sweep_drops_a_page_when_its_register_is_written() {
+            let code = bytes(&[ADRP_X0, MOV_X0_X1, ADD_X0_X0]);
+
+            assert!(sweep(&code, SECTION_ADDRESS).is_empty());
+        }
+
+        #[test]
+        fn test_sweep_drops_every_page_at_a_call() {
+            let code = bytes(&[ADRP_X19, BL, ADD_X0_X19]);
+
+            assert!(sweep(&code, SECTION_ADDRESS).is_empty());
+        }
+
+        #[test]
+        fn test_sweep_survives_garbage_and_truncated_input() {
+            let data = garbage();
+
+            for cut in [0, 1, 3, 4, 5, data.len()] {
+                sweep(&data[..cut], SECTION_ADDRESS);
+            }
+            sweep(&data, u64::MAX - 8);
+        }
+    }
+}

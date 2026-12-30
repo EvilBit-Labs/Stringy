@@ -13,6 +13,10 @@
 //! is evidence, not proof. Collection is best effort and cannot fail: bytes
 //! that do not decode are skipped.
 
+#[cfg(feature = "disasm-arm64")]
+mod aarch64;
+#[cfg(any(not(feature = "disasm-arm64"), test))]
+mod aarch64_fallback;
 #[cfg(feature = "disasm-x86")]
 mod x86;
 
@@ -26,6 +30,8 @@ use crate::types::{ContainerInfo, SectionInfo, SectionType};
 pub(crate) enum CodeArch {
     /// x86-64
     X86_64,
+    /// 64-bit ARM
+    Aarch64,
 }
 
 impl CodeArch {
@@ -33,6 +39,7 @@ impl CodeArch {
     pub(crate) fn from_elf_machine(machine: u16) -> Option<Self> {
         match machine {
             goblin::elf::header::EM_X86_64 => Some(Self::X86_64),
+            goblin::elf::header::EM_AARCH64 => Some(Self::Aarch64),
             _ => None,
         }
     }
@@ -41,6 +48,7 @@ impl CodeArch {
     pub(crate) fn from_pe_machine(machine: u16) -> Option<Self> {
         match machine {
             goblin::pe::header::COFF_MACHINE_X86_64 => Some(Self::X86_64),
+            goblin::pe::header::COFF_MACHINE_ARM64 => Some(Self::Aarch64),
             _ => None,
         }
     }
@@ -49,6 +57,7 @@ impl CodeArch {
     pub(crate) fn from_macho_cputype(cputype: u32) -> Option<Self> {
         match cputype {
             goblin::mach::cputype::CPU_TYPE_X86_64 => Some(Self::X86_64),
+            goblin::mach::cputype::CPU_TYPE_ARM64 => Some(Self::Aarch64),
             _ => None,
         }
     }
@@ -77,7 +86,8 @@ fn code_sections<'a>(
 /// Collects the addresses that address-forming instructions in `sections`
 /// produce.
 ///
-/// Returns nothing when `arch` is `None` or this build has no decoder for it.
+/// Returns nothing when `arch` is `None`, or is x86-64 in a build without
+/// the x86 decoder.
 fn collect(data: &[u8], sections: &[SectionInfo], arch: Option<CodeArch>) -> Vec<u64> {
     let Some(arch) = arch else {
         return Vec::new();
@@ -88,19 +98,16 @@ fn collect(data: &[u8], sections: &[SectionInfo], arch: Option<CodeArch>) -> Vec
 }
 
 /// The addresses the sweep for `arch` finds in one section.
-#[cfg_attr(
-    not(feature = "disasm-x86"),
-    expect(
-        unused_variables,
-        reason = "without the x86 decoder there is nothing to do for x86-64 code"
-    )
-)]
 fn sweep(arch: CodeArch, code: &[u8], address: u64) -> Vec<u64> {
     match arch {
         #[cfg(feature = "disasm-x86")]
         CodeArch::X86_64 => x86::sweep(code, address),
         #[cfg(not(feature = "disasm-x86"))]
         CodeArch::X86_64 => Vec::new(),
+        #[cfg(feature = "disasm-arm64")]
+        CodeArch::Aarch64 => aarch64::sweep(code, address),
+        #[cfg(not(feature = "disasm-arm64"))]
+        CodeArch::Aarch64 => aarch64_fallback::sweep(code, address),
     }
 }
 

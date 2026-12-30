@@ -5,11 +5,20 @@ use goblin::mach::MachO;
 use goblin::mach::load_command::CommandVariant;
 use serde_json::Value;
 
-const FIXTURES: [&str; 3] = [
+const X86_64_FIXTURES: [&str; 3] = [
     "tests/fixtures/test_binary_elf",
     "tests/fixtures/test_binary_pe.exe",
     "tests/fixtures/test_binary_macho",
 ];
+const ARM64_FIXTURES: [&str; 2] = [
+    "tests/fixtures/test_binary_elf_arm64",
+    "tests/fixtures/test_binary_macho_arm64",
+];
+
+/// Every fixture built from `test_binary.c`.
+fn fixtures() -> impl Iterator<Item = &'static str> {
+    X86_64_FIXTURES.into_iter().chain(ARM64_FIXTURES)
+}
 /// Held through a data pointer in `test_binary.c`, so a relocation targets it.
 const POINTED_AT: &str = "https://github.com/EvilBit-Labs/Stringy";
 /// Passed straight to `printf`, so only an instruction refers to it.
@@ -46,7 +55,7 @@ fn has_kind(row: &Value, kind: &str) -> bool {
 
 #[test]
 fn test_string_held_through_a_data_pointer_is_referenced_in_every_format() {
-    for fixture in FIXTURES {
+    for fixture in fixtures() {
         let rows = json_rows(&[fixture, "--json"]);
 
         let row = row_with_text(&rows, POINTED_AT, fixture);
@@ -59,21 +68,33 @@ fn test_string_held_through_a_data_pointer_is_referenced_in_every_format() {
 /// Strings that code in `test_binary.c` passes straight to a function. No
 /// relocation targets them: the instruction that loads the address is the
 /// only evidence.
-#[cfg(feature = "disasm-x86")]
 const CODE_ONLY_STRINGS: [&str; 3] = [CODE_ONLY, "Project: %s", "Helper called"];
+
+fn assert_code_only_strings_are_referenced(fixture: &str) {
+    let rows = json_rows(&[fixture, "--json"]);
+
+    for text in CODE_ONLY_STRINGS {
+        let row = row_with_text(&rows, text, fixture);
+
+        assert_eq!(row["referenced"], true, "{fixture}: {row}");
+        assert!(has_kind(row, "code"), "{fixture}: {row}");
+    }
+}
 
 #[cfg(feature = "disasm-x86")]
 #[test]
-fn test_strings_addressed_only_by_code_are_referenced_in_every_format() {
-    for fixture in FIXTURES {
-        let rows = json_rows(&[fixture, "--json"]);
+fn test_strings_addressed_only_by_x86_64_code_are_referenced_in_every_format() {
+    for fixture in X86_64_FIXTURES {
+        assert_code_only_strings_are_referenced(fixture);
+    }
+}
 
-        for text in CODE_ONLY_STRINGS {
-            let row = row_with_text(&rows, text, fixture);
-
-            assert_eq!(row["referenced"], true, "{fixture}: {row}");
-            assert!(has_kind(row, "code"), "{fixture}: {row}");
-        }
+/// Holds with and without the `disasm-arm64` feature: the built-in matcher
+/// takes over when the decoder is not compiled in.
+#[test]
+fn test_strings_addressed_only_by_arm64_code_are_referenced_in_every_format() {
+    for fixture in ARM64_FIXTURES {
+        assert_code_only_strings_are_referenced(fixture);
     }
 }
 
@@ -82,7 +103,7 @@ fn test_strings_addressed_only_by_code_are_referenced_in_every_format() {
 #[cfg(not(feature = "disasm-x86"))]
 #[test]
 fn test_x86_64_rows_carry_no_code_evidence_without_the_decoder() {
-    for fixture in FIXTURES {
+    for fixture in X86_64_FIXTURES {
         let rows = json_rows(&[fixture, "--json"]);
 
         assert!(rows.iter().all(|row| !has_kind(row, "code")), "{fixture}");
@@ -97,7 +118,7 @@ fn test_x86_64_rows_carry_no_code_evidence_without_the_decoder() {
 /// them are two or three characters long and must not be flagged.
 #[test]
 fn test_code_evidence_alone_never_flags_text_under_four_characters() {
-    for fixture in FIXTURES {
+    for fixture in fixtures() {
         let rows = json_rows(&[fixture, "--json"]);
 
         for row in rows.iter().filter(|row| !has_kind(row, "relocation")) {
@@ -112,11 +133,17 @@ fn test_code_evidence_alone_never_flags_text_under_four_characters() {
 /// The sections whose strings a pointer or instruction targets in each fixture.
 /// Code sections hold pointer targets too (functions, stubs), and the bytes
 /// decoded there must not be flagged.
-const STRING_SECTIONS: [&str; 4] = [".rodata", ".rdata", "__TEXT,__cstring", "__TEXT,__const"];
+const STRING_SECTIONS: [&str; 5] = [
+    ".rodata",
+    ".rdata",
+    "__TEXT,__cstring",
+    "__TEXT,__const",
+    "__DATA,__const",
+];
 
 #[test]
 fn test_only_section_data_rows_from_string_sections_are_referenced() {
-    for fixture in FIXTURES {
+    for fixture in fixtures() {
         let rows = json_rows(&[fixture, "--json"]);
 
         for row in rows.iter().filter(|row| row.get("referenced").is_some()) {
@@ -138,7 +165,7 @@ fn stderr_of(path: &str) -> String {
 
 #[test]
 fn test_intact_relocation_data_produces_no_warning() {
-    for fixture in FIXTURES {
+    for fixture in fixtures() {
         let stderr = stderr_of(fixture);
 
         assert!(!stderr.contains("relocation data"), "{fixture}: {stderr}");
@@ -176,7 +203,7 @@ fn test_rebase_stream_outside_the_file_warns_and_still_succeeds() {
 
 #[test]
 fn test_raw_mode_never_carries_the_referenced_key() {
-    for fixture in FIXTURES {
+    for fixture in fixtures() {
         let rows = json_rows(&[fixture, "--raw", "--json"]);
 
         assert!(rows.iter().all(|row| row.get("referenced").is_none()));
