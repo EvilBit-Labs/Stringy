@@ -7,8 +7,9 @@
 //!   receive higher base scores than strings from low-value sections (e.g., code, debug)
 //! - **Semantic tag boosts**: Strings with meaningful semantic tags (e.g., URLs, IPs,
 //!   imports/exports) receive additional score boosts
-//! - **Referenced boost**: Strings that a relocated data pointer targets receive a
-//!   fixed boost, counted as part of the semantic boost
+//! - **Referenced boost**: Strings that a relocated data pointer targets or an
+//!   instruction forms the address of receive a fixed boost, applied once and
+//!   counted as part of the semantic boost
 //! - **Noise penalties**: Strings with low confidence scores are penalized to reduce
 //!   false positives and noisy output
 //!

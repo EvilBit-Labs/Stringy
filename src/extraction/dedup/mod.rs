@@ -59,7 +59,7 @@ pub struct StringOccurrence {
     pub confidence: f32,
     /// Length of the string in bytes
     pub length: u32,
-    /// Whether a relocated data pointer targets this occurrence
+    /// Whether a relocated data pointer or an instruction targets this occurrence
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub referenced: bool,
     /// The kinds of evidence that flagged this occurrence, sorted
@@ -148,7 +148,7 @@ impl StringOccurrence {
         self
     }
 
-    /// Set whether a relocated data pointer targets this occurrence
+    /// Set whether a relocated data pointer or an instruction targets this occurrence
     #[must_use]
     pub fn with_referenced(mut self, referenced: bool) -> Self {
         self.referenced = referenced;
