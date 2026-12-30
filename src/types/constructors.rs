@@ -25,7 +25,15 @@ impl ContainerInfo {
             exports,
             resources,
             relocation_targets: Vec::new(),
+            code_reference_targets: Vec::new(),
         }
+    }
+
+    /// Sets the addresses that address-forming instructions produce
+    #[must_use]
+    pub fn with_code_reference_targets(mut self, code_reference_targets: Vec<u64>) -> Self {
+        self.code_reference_targets = code_reference_targets;
+        self
     }
 
     /// Sets the addresses that relocated data pointers point at
@@ -37,6 +45,12 @@ impl ContainerInfo {
 }
 
 impl SectionInfo {
+    /// Whether the section holds instructions: typed as code, or executable
+    /// whatever its type.
+    pub(crate) fn is_code(&self) -> bool {
+        self.section_type == SectionType::Code || self.is_executable
+    }
+
     /// Create a new `SectionInfo` instance
     #[must_use]
     pub fn new(

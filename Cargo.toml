@@ -19,11 +19,21 @@ path = "src/lib.rs"
 name = "stringy"
 path = "src/main.rs"
 
+[features]
+default = ["disasm-arm64", "disasm-x86"]
+# Decode ARM64 code with fARM64 to find the strings it references. With this
+# off, a smaller built-in matcher does the same job on a best-effort basis.
+disasm-arm64 = ["dep:fARM64"]
+# Decode x86-64 code to find the strings it references.
+disasm-x86 = ["dep:iced-x86"]
+
 [dependencies]
 clap           = { version = "4.6.1", features = ["derive"] }
 cpp_demangle   = "0.6.0"
 entropy        = "0.4.3"
+fARM64         = { version = "0.1.0", default-features = false, optional = true }
 goblin         = "0.10.7"
+iced-x86       = { version = "1.22.0", default-features = false, features = ["std", "decoder"], optional = true }
 indicatif      = "0.18.4"
 mmap-guard     = "0.2.0"
 msvc-demangler = "0.11.0"
@@ -68,3 +78,4 @@ harness = false
 [[bench]]
 name    = "ascii_extraction"
 harness = false
+

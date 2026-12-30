@@ -179,6 +179,14 @@ pub struct ContainerInfo {
     /// than x86-64, x86, AArch64 and ARM, and by `ElfParser::parse_from`,
     /// which has no file bytes to read.
     pub relocation_targets: Vec<u64>,
+    /// Addresses that address-forming instructions in the binary's code
+    /// produce, in the unit `FoundString::rva` uses
+    ///
+    /// Unordered and possibly with duplicates. Collected by a linear sweep of
+    /// the executable sections, so an entry is evidence that code refers to
+    /// the address, not proof. Empty when this build has no sweep for the
+    /// architecture, for fat Mach-O and for `ElfParser::parse_from`.
+    pub code_reference_targets: Vec<u64>,
 }
 
 /// Binary format types
@@ -308,6 +316,20 @@ pub struct ResourceStringEntry {
     pub value: String,
 }
 
+/// A kind of evidence that something in the binary points at a string
+///
+/// Serialized in lowercase (`"relocation"`, `"code"`). The variant order is
+/// the order kinds appear in [`FoundString::referenced_by`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum ReferenceKind {
+    /// A relocated data pointer targets the string
+    Relocation,
+    /// An instruction forms the string's address
+    Code,
+}
+
 /// A string found in the binary with metadata
 ///
 /// The `original_text` field preserves the pre-demangled text when demangling
@@ -340,12 +362,20 @@ pub struct FoundString {
     pub tags: Vec<Tag>,
     /// Whether evidence in the binary shows something pointing at this string
     ///
-    /// Set when a relocated data pointer targets the string, or any
-    /// deduplicated copy of it, outside a code section. `false` does not mean
-    /// unused: strings that code addresses directly leave no such evidence.
+    /// Set when a relocated data pointer targets the string or an instruction
+    /// forms its address, for the string or any deduplicated copy of it,
+    /// outside a code section. `false` does not mean unused: only some ways of
+    /// reaching a string leave evidence. [`Self::referenced_by`] names the
+    /// evidence.
     /// Omitted from JSON when `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub referenced: bool,
+    /// The kinds of evidence that flagged this string, sorted and without
+    /// duplicates
+    ///
+    /// Empty when no evidence kind was recorded. Omitted from JSON when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub referenced_by: Vec<ReferenceKind>,
     /// Relevance score for ranking
     pub score: i32,
     /// Section weight contribution to the final score (debug only)

@@ -7,8 +7,10 @@ This directory contains pre-compiled binary test fixtures used for snapshot test
 | Fixture                          | Description                                                                            | How to build                                |
 | -------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------- |
 | `test_binary_elf`                | x86-64 ELF with `main`, `exported_function`, `helper_function`, and a URL in `.rodata` | `just gen-fixtures` (Zig cross-compilation) |
+| `test_binary_elf_arm64`          | ARM64 build of the same program, for the ARM64 code-reference tests                    | `just gen-fixtures` (Zig cross-compilation) |
 | `test_binary_pe.exe`             | x86-64 PE with libc imports                                                            | `just gen-fixtures` (Zig cross-compilation) |
 | `test_binary_macho`              | x86-64 Mach-O with `libSystem.B.dylib` dependency                                      | `just gen-fixtures` (Zig cross-compilation) |
+| `test_binary_macho_arm64`        | ARM64 build of the same program, for the ARM64 code-reference tests                    | `just gen-fixtures` (Zig cross-compilation) |
 | `test_binary_with_resources.exe` | x86-64 PE with VERSIONINFO, STRINGTABLE, and MANIFEST resources                        | `just gen-fixtures` (Zig cross-compilation) |
 | `test_unknown.bin`               | Non-ELF/PE/Mach-O blob with taggable URL string                                        | `just gen-fixtures` (committed to git)      |
 | `test_empty.bin`                 | Zero-byte file                                                                         | `just gen-fixtures` (committed to git)      |
@@ -42,6 +44,12 @@ mise exec -- zig cc -target x86_64-linux-gnu -fPIE -pie -o tests/fixtures/test_b
 
 The ELF is linked position-independent (`-fPIE -pie`) so that it carries relative relocations: the relocation tests need a pointer to a string that the loader has to adjust.
 
+### ELF (ARM64)
+
+```bash
+mise exec -- zig cc -target aarch64-linux-gnu -fPIE -pie -o tests/fixtures/test_binary_elf_arm64 tests/fixtures/test_binary.c
+```
+
 ### PE (x86-64)
 
 ```bash
@@ -62,9 +70,15 @@ rm -f tests/fixtures/test_binary_with_resources.res
 mise exec -- zig cc -target x86_64-macos -o tests/fixtures/test_binary_macho tests/fixtures/test_binary.c
 ```
 
+### Mach-O (ARM64)
+
+```bash
+mise exec -- zig cc -target aarch64-macos -o tests/fixtures/test_binary_macho_arm64 tests/fixtures/test_binary.c
+```
+
 ### Mach-O Load Commands
 
-Mach-O load command string extraction tests work cross-platform because they operate on binary data. The `test_binary_macho` fixture is an ARM64 binary but can be parsed on any platform using goblin.
+Mach-O load command string extraction tests work cross-platform because they operate on binary data. The `test_binary_macho` fixture is an x86-64 binary but can be parsed on any platform using goblin.
 
 **Load commands tested:**
 

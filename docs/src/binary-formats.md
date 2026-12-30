@@ -395,7 +395,7 @@ fn calculate_section_weight(format: BinaryFormat, section_type: SectionType) -> 
 
 ### Referenced Strings
 
-Each parser collects the addresses that relocated data pointers point at, and extraction marks the strings found at those addresses as referenced (see [Ranking](./ranking.md#referenced-strings)).
+Each parser collects two sets of addresses: those that relocated data pointers point at, and those that instructions form. Extraction marks the strings found at those addresses as referenced (see [Ranking](./ranking.md#referenced-strings)).
 
 | Format | Relocations read                                                            | Not read                                                        |
 | ------ | --------------------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -403,7 +403,17 @@ Each parser collects the addresses that relocated data pointers point at, and ex
 | PE     | Base relocations of type `DIR64` and `HIGHLOW`                              | Other base relocation types                                     |
 | Mach-O | Pointer-type entries of the `LC_DYLD_INFO` rebase table                     | Chained fixups, bind tables, fat binaries                       |
 
-Strings scanned from zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) and from ELF sections that are not mapped at run time (`.comment`, `.debug_str`) are never marked: those sections have no loaded bytes of their own. Bytes in code sections are never marked either, because pointers into code lead to functions.
+Code evidence is the same for all three formats. It depends on the architecture:
+
+| Architecture | Instructions read                                                 | Not read                                               |
+| ------------ | ----------------------------------------------------------------- | ------------------------------------------------------ |
+| x86-64       | `lea` with a RIP-relative operand                                 | Other RIP-relative operands, absolute immediates       |
+| ARM64        | `ADR`; `ADRP` followed by `ADD` while the register holds the page | `ADRP` followed by a load, literal loads               |
+| Others       | None                                                              | 32-bit x86 and ARM, MIPS, PowerPC, RISC-V and the rest |
+
+Fat Mach-O binaries get no code evidence, as they get no relocation evidence.
+
+Strings scanned from zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) and from ELF sections that are not mapped at run time (`.comment`, `.debug_str`) are never marked: those sections have no loaded bytes of their own. Bytes in code sections are never marked either, because addresses in code lead to functions.
 
 ## Format Detection
 
