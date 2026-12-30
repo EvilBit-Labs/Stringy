@@ -2,6 +2,6 @@
 source: tests/integration_flows_1_5.rs
 expression: stdout
 ---
-{"text":"https://github.com/EvilBit-Labs/Stringy","encoding":"Utf8","offset":12070,"rva":12070,"section":".rodata","length":39,"tags":["Url"],"referenced":true,"score":1100,"display_score":100,"source":"SectionData","confidence":1.0}
-{"text":"/usr/lib/debug","encoding":"Utf8","offset":11755,"rva":11755,"section":".rodata","length":14,"tags":["filepath"],"referenced":true,"score":1072,"display_score":100,"source":"SectionData","confidence":0.865}
-{"text":"tests/fixtures/test_binary.c","encoding":"Utf8","offset":12148,"rva":12148,"section":".rodata","length":28,"tags":[],"referenced":true,"score":1050,"display_score":100,"source":"SectionData","confidence":1.0}
+{"text":"https://github.com/EvilBit-Labs/Stringy","encoding":"Utf8","offset":12070,"rva":12070,"section":".rodata","length":39,"tags":["Url"],"referenced":true,"referenced_by":["relocation"],"score":1100,"display_score":100,"source":"SectionData","confidence":1.0}
+{"text":"/usr/lib/debug","encoding":"Utf8","offset":11755,"rva":11755,"section":".rodata","length":14,"tags":["filepath"],"referenced":true,"referenced_by":["relocation"],"score":1072,"display_score":100,"source":"SectionData","confidence":0.865}
+{"text":"tests/fixtures/test_binary.c","encoding":"Utf8","offset":12148,"rva":12148,"section":".rodata","length":28,"tags":[],"referenced":true,"referenced_by":["relocation"],"score":1050,"display_score":100,"source":"SectionData","confidence":1.0}

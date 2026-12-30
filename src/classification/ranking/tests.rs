@@ -1,7 +1,7 @@
 //! Tests for the ranking engine
 
 use super::*;
-use crate::types::{Encoding, StringSource};
+use crate::types::{Encoding, ReferenceKind, StringSource};
 
 fn make_section_info(section_type: SectionType) -> SectionInfo {
     SectionInfo::new("test".to_string(), 0, 0, section_type, 1.0)
@@ -215,6 +215,21 @@ fn referenced_string_scores_exactly_fifty_above_its_unreferenced_twin() {
     let (plain, referenced) = score_pair(&RankingEngine::new(false), Vec::new());
 
     assert_eq!(referenced.score - plain.score, 50);
+}
+
+#[test]
+fn test_calculate_score_applies_the_referenced_boost_once_for_two_evidence_kinds() {
+    let engine = RankingEngine::new(false);
+    let section = make_section_info(SectionType::StringData);
+    let mut plain = make_found_string(Vec::new(), 0.9);
+    let mut both = plain
+        .clone()
+        .with_referenced_by(vec![ReferenceKind::Relocation, ReferenceKind::Code]);
+
+    engine.calculate_score(&mut plain, Some(&section));
+    engine.calculate_score(&mut both, Some(&section));
+
+    assert_eq!(both.score - plain.score, 50);
 }
 
 #[test]

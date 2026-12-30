@@ -1,6 +1,16 @@
 //! `FoundString` and `StringContext` constructors and builder methods
 
-use super::{BinaryFormat, Encoding, FoundString, SectionType, StringContext, StringSource, Tag};
+use super::{
+    BinaryFormat, Encoding, FoundString, ReferenceKind, SectionType, StringContext, StringSource,
+    Tag,
+};
+
+/// `kinds` sorted and without duplicates.
+fn sorted_kinds(mut kinds: Vec<ReferenceKind>) -> Vec<ReferenceKind> {
+    kinds.sort_unstable();
+    kinds.dedup();
+    kinds
+}
 
 impl FoundString {
     /// Creates a new FoundString with required fields and sensible defaults
@@ -35,6 +45,7 @@ impl FoundString {
             length,
             tags: Vec::new(),
             referenced: false,
+            referenced_by: Vec::new(),
             score: 0,
             section_weight: None,
             semantic_boost: None,
@@ -70,6 +81,17 @@ impl FoundString {
     #[must_use]
     pub fn with_referenced(mut self, referenced: bool) -> Self {
         self.referenced = referenced;
+        self
+    }
+
+    /// Sets the kinds of evidence that flagged this string
+    ///
+    /// The kinds are stored sorted and without duplicates. A non-empty list
+    /// also sets `referenced`; an empty one leaves it as it is.
+    #[must_use]
+    pub fn with_referenced_by(mut self, kinds: Vec<ReferenceKind>) -> Self {
+        self.referenced_by = sorted_kinds(kinds);
+        self.referenced |= !self.referenced_by.is_empty();
         self
     }
 

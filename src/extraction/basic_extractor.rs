@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use crate::classification::extract_symbol_strings;
 use crate::types::{
-    BinaryFormat, ContainerInfo, Encoding, FoundString, Result, SectionInfo, SectionType,
-    StringSource,
+    BinaryFormat, ContainerInfo, Encoding, FoundString, ReferenceKind, Result, SectionInfo,
+    SectionType, StringSource,
 };
 
 use super::ascii;
@@ -70,7 +70,12 @@ fn collect_all_strings(
         // Extract strings from this section
         let mut section_strings = extractor.extract_from_section(data, section, config)?;
         if can_hold_referenced_strings(section) {
-            mark_referenced(&mut section_strings, &relocation_targets);
+            mark_referenced(
+                &mut section_strings,
+                &relocation_targets,
+                ReferenceKind::Relocation,
+                0,
+            );
         }
         all_strings.extend(section_strings);
     }

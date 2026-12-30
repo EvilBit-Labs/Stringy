@@ -1,14 +1,14 @@
 //! Flags the strings that evidence in the binary points at
 //!
 //! The evidence is a set of addresses in the unit `FoundString::rva` uses,
-//! taken from `ContainerInfo::relocation_targets`.
+//! one set per [`ReferenceKind`].
 //!
 //! Marking runs per section, before deduplication: deduplication keeps only
 //! the first occurrence's address, and a pointer may target any copy.
 
 use std::collections::BTreeSet;
 
-use crate::types::{FoundString, SectionInfo, SectionType};
+use crate::types::{FoundString, ReferenceKind, SectionInfo, SectionType};
 
 /// Whether the strings scanned from `section` can be pointer targets.
 ///
@@ -20,12 +20,18 @@ pub(super) fn can_hold_referenced_strings(section: &SectionInfo) -> bool {
     section.has_loaded_data && section.section_type != SectionType::Code && !section.is_executable
 }
 
-/// Sets `referenced` on every string whose address range holds a target.
+/// Sets `referenced` and records `kind` on every string whose address range
+/// holds a target and whose text has at least `min_chars` characters.
 /// Never clears a flag.
 ///
 /// A pointer may land past the start of a string (linkers merge a literal
 /// into the tail of a longer one), so the whole range counts.
-pub(super) fn mark_referenced(strings: &mut [FoundString], targets: &BTreeSet<u64>) {
+pub(super) fn mark_referenced(
+    strings: &mut [FoundString],
+    targets: &BTreeSet<u64>,
+    kind: ReferenceKind,
+    min_chars: usize,
+) {
     if targets.is_empty() {
         return;
     }
@@ -33,9 +39,15 @@ pub(super) fn mark_referenced(strings: &mut [FoundString], targets: &BTreeSet<u6
         let Some(start) = string.rva else {
             continue;
         };
+        if string.text.chars().take(min_chars).count() < min_chars {
+            continue;
+        }
         let end = start.saturating_add(u64::from(string.length));
         if targets.range(start..end).next().is_some() {
             string.referenced = true;
+            if let Err(position) = string.referenced_by.binary_search(&kind) {
+                string.referenced_by.insert(position, kind);
+            }
         }
     }
 }
@@ -60,10 +72,67 @@ mod tests {
         .with_rva(rva)
     }
 
-    fn is_marked(string: FoundString, targets: &[u64]) -> bool {
+    fn marked(
+        string: FoundString,
+        targets: &[u64],
+        kind: ReferenceKind,
+        min: usize,
+    ) -> FoundString {
         let mut strings = [string];
-        mark_referenced(&mut strings, &targets.iter().copied().collect());
-        strings[0].referenced
+        mark_referenced(&mut strings, &targets.iter().copied().collect(), kind, min);
+        let [string] = strings;
+        string
+    }
+
+    fn is_marked(string: FoundString, targets: &[u64]) -> bool {
+        marked(string, targets, ReferenceKind::Relocation, 0).referenced
+    }
+
+    #[test]
+    fn test_mark_referenced_records_the_kind_once() {
+        let once = marked(
+            string_at(STRING_RVA),
+            &[STRING_RVA],
+            ReferenceKind::Relocation,
+            0,
+        );
+        let twice = marked(once.clone(), &[STRING_RVA], ReferenceKind::Relocation, 0);
+
+        assert_eq!(once.referenced_by, [ReferenceKind::Relocation]);
+        assert_eq!(twice.referenced_by, [ReferenceKind::Relocation]);
+    }
+
+    #[test]
+    fn test_mark_referenced_keeps_kinds_sorted_whatever_the_call_order() {
+        let code_first = marked(string_at(STRING_RVA), &[STRING_RVA], ReferenceKind::Code, 0);
+        let both = marked(code_first, &[STRING_RVA], ReferenceKind::Relocation, 0);
+
+        assert_eq!(
+            both.referenced_by,
+            [ReferenceKind::Relocation, ReferenceKind::Code]
+        );
+    }
+
+    #[test]
+    fn test_mark_referenced_skips_text_shorter_than_the_minimum() {
+        let text_chars = "sixteen byte str".chars().count();
+
+        let too_short = marked(
+            string_at(STRING_RVA),
+            &[STRING_RVA],
+            ReferenceKind::Code,
+            text_chars + 1,
+        );
+        let long_enough = marked(
+            string_at(STRING_RVA),
+            &[STRING_RVA],
+            ReferenceKind::Code,
+            text_chars,
+        );
+
+        assert!(!too_short.referenced);
+        assert!(too_short.referenced_by.is_empty());
+        assert_eq!(long_enough.referenced_by, [ReferenceKind::Code]);
     }
 
     #[test]

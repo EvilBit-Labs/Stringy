@@ -308,6 +308,20 @@ pub struct ResourceStringEntry {
     pub value: String,
 }
 
+/// A kind of evidence that something in the binary points at a string
+///
+/// Serialized in lowercase (`"relocation"`, `"code"`). The variant order is
+/// the order kinds appear in [`FoundString::referenced_by`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum ReferenceKind {
+    /// A relocated data pointer targets the string
+    Relocation,
+    /// An instruction forms the string's address
+    Code,
+}
+
 /// A string found in the binary with metadata
 ///
 /// The `original_text` field preserves the pre-demangled text when demangling
@@ -340,12 +354,21 @@ pub struct FoundString {
     pub tags: Vec<Tag>,
     /// Whether evidence in the binary shows something pointing at this string
     ///
-    /// Set when a relocated data pointer targets the string, or any
-    /// deduplicated copy of it, outside a code section. `false` does not mean
-    /// unused: strings that code addresses directly leave no such evidence.
+    /// Set when a relocated data pointer targets the string or an instruction
+    /// forms its address, for the string or any deduplicated copy of it,
+    /// outside a code section. `false` does not mean unused: only some ways of
+    /// reaching a string leave evidence. [`Self::referenced_by`] names the
+    /// evidence.
     /// Omitted from JSON when `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub referenced: bool,
+    /// The kinds of evidence that flagged this string, sorted and without
+    /// duplicates
+    ///
+    /// Empty on an unflagged string, and on one flagged only through
+    /// [`FoundString::with_referenced`]. Omitted from JSON when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub referenced_by: Vec<ReferenceKind>,
     /// Relevance score for ranking
     pub score: i32,
     /// Section weight contribution to the final score (debug only)

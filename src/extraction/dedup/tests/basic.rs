@@ -304,3 +304,47 @@ fn test_scanned_copy_keeps_its_offset_when_merged_with_a_resource_copy() {
     assert_eq!(found.offset, 0x1234);
     assert!(found.tags.contains(&Tag::Resource));
 }
+
+fn copy_at(offset: u64) -> FoundString {
+    create_test_string(
+        "shared text",
+        Encoding::Utf8,
+        offset,
+        Some(".rodata".to_string()),
+        StringSource::SectionData,
+        vec![],
+        10,
+        0.8,
+    )
+}
+
+#[test]
+fn test_deduplicate_merges_the_evidence_kinds_of_every_copy() {
+    let strings = vec![
+        copy_at(0x100).with_referenced_by(vec![ReferenceKind::Code]),
+        copy_at(0x200).with_referenced_by(vec![ReferenceKind::Relocation]),
+        copy_at(0x300),
+    ];
+
+    let merged = deduplicate(strings, None)[0]
+        .to_found_string()
+        .expect("one occurrence");
+
+    assert!(merged.referenced);
+    assert_eq!(
+        merged.referenced_by,
+        [ReferenceKind::Relocation, ReferenceKind::Code]
+    );
+}
+
+#[test]
+fn test_deduplicate_keeps_a_flag_that_names_no_evidence_kind() {
+    let strings = vec![copy_at(0x100), copy_at(0x200).with_referenced(true)];
+
+    let merged = deduplicate(strings, None)[0]
+        .to_found_string()
+        .expect("one occurrence");
+
+    assert!(merged.referenced);
+    assert!(merged.referenced_by.is_empty());
+}
