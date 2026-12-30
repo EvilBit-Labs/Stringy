@@ -27,5 +27,5 @@ Stringy does not need a correct listing. It needs evidence that a string is used
 
 - A sweep also decodes data that sits between functions. A result is evidence, not proof.
 - x86-64 instructions vary in length, so after bytes that are not code the sweep can decode a few instructions out of step before it lines up again.
-- It sees one instruction at a time. An address built across several instructions, or loaded through a pointer slot, is not found.
+- It follows no values. Apart from the ARM64 `ADRP` + `ADD` pair, an address built across several instructions, or loaded through a pointer slot, is not found.
 - Do not use it when a wrong answer is expensive, for example to patch or rewrite code.
