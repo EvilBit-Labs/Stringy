@@ -87,6 +87,9 @@ jobs:
       - name: Run tests (all features)
         run: just test-ci
 
+      - name: Run tests (no default features)
+        run: just test-min
+
       - name: Build release
         run: just build-release
 

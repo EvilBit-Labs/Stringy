@@ -154,6 +154,11 @@ test:
 test-ci:
     {{ mise_exec }} cargo nextest run --workspace --all-features --no-capture
 
+# Run tests with the optional decoders (disasm-x86, disasm-arm64) compiled out
+[group('test')]
+test-min:
+    {{ mise_exec }} cargo nextest run --workspace --no-default-features --no-capture
+
 # Run all tests including ignored/slow tests across workspace
 [group('test')]
 test-all:
@@ -233,7 +238,7 @@ coverage-check:
 
 # Full local CI parity check (compiled fixtures are committed; see gen-fixtures)
 [group('ci')]
-ci-check: pre-commit-run fmt-check lint-rust lint-rust-min test-ci build-release audit coverage-check dist-check
+ci-check: pre-commit-run fmt-check lint-rust lint-rust-min test-ci test-min build-release audit coverage-check dist-check
 
 # Development and Execution
 
