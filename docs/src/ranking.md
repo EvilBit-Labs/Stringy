@@ -65,8 +65,8 @@ A string that is **not** marked may still be used. Only the forms listed under [
 
 Code evidence has limits of its own:
 
-- Only instructions that form an address count: `lea` with a RIP-relative operand on x86-64, and `ADR` or `ADRP` followed by `ADD` on ARM64. An instruction that reads the string's bytes directly, an address loaded through a pointer slot, and an address built across several instructions are not followed.
-- The sweep reads each executable section from start to end, so it also decodes data stored between functions. A mark from code is evidence, not proof.
+- Only instructions that form an address count: `lea` with a RIP-relative operand on x86-64, and `ADR` or `ADRP` followed by `ADD` on ARM64. An instruction that reads the string's bytes directly, an address loaded through a pointer slot, and an address built across several instructions in any other way are not followed.
+- The sweep reads each executable section from start to end, so it also decodes data stored between functions. A mark from code is evidence, not proof. Two cases leave bytes unread, and both print the same `Warning:` line to stderr. A section that claims bytes past the end of the file is read up to the end of the file, and the sweep goes on to the next section. Separately, the sweep reads no more bytes in total than the file holds: sections whose headers overlap can use that budget up, and once it is spent the rest of that section and every later section are not read. Strings referenced only from unread bytes stay unmarked.
 - Code evidence marks a string only when it has at least four characters. Shorter fragments a sweep lands on are almost always pieces of tables and constants, so real strings that short (`%s`, `no`) are marked only by a relocation.
 
 Bytes in code sections are never marked, even when a pointer or instruction targets them: such addresses usually lead to functions. This is a limitation for the rare binary that stores text in a code section. When the same text appears at more than one address, evidence for any copy marks the string.

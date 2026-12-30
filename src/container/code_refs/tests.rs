@@ -92,6 +92,19 @@ mod x86 {
     }
 
     #[test]
+    fn test_sweep_keeps_the_low_half_for_a_32_bit_lea_destination() {
+        /// `lea eax, [rip+0x10]`
+        const LEA_EAX_RIP: [u8; 6] = [0x8D, 0x05, 0x10, 0x00, 0x00, 0x00];
+        /// `lea ax, [rip+0x10]`
+        const LEA_AX_RIP: [u8; 7] = [0x66, 0x8D, 0x05, 0x10, 0x00, 0x00, 0x00];
+        let high = 0x1_0000_0000;
+
+        assert_eq!(sweep(&LEA_RIP, high), [high + 0x17]);
+        assert_eq!(sweep(&LEA_EAX_RIP, high), [0x16]);
+        assert!(sweep(&LEA_AX_RIP, high).is_empty());
+    }
+
+    #[test]
     fn test_sweep_ignores_rip_relative_reads_and_compares() {
         let code = [MOV_RIP, CMP_RIP].concat();
 
@@ -279,6 +292,28 @@ mod aarch64 {
         const LDP_X1_X0: u32 = 0xA940_03E1;
         /// `bl pc + 8`
         const BL: u32 = 0x9400_0002;
+        /// `ldr d0, [x1]`
+        const LDR_D0: u32 = 0xFD40_0020;
+        /// `ldr x1, [x0]`
+        const LDR_X1_FROM_X0: u32 = 0xF940_0001;
+        /// `ldr x1, [x0], #8`
+        const LDR_X1_FROM_X0_POST: u32 = 0xF840_8401;
+
+        #[test]
+        fn test_sweep_keeps_a_page_when_a_simd_register_of_the_same_number_is_written() {
+            let code = bytes(&[ADRP_X0, LDR_D0, ADD_X0_X0]);
+
+            assert_eq!(sweep(&code, SECTION_ADDRESS).len(), 1);
+        }
+
+        #[test]
+        fn test_sweep_drops_a_page_only_when_a_load_writes_back_to_its_base() {
+            let plain = bytes(&[ADRP_X0, LDR_X1_FROM_X0, ADD_X0_X0]);
+            let post_indexed = bytes(&[ADRP_X0, LDR_X1_FROM_X0_POST, ADD_X0_X0]);
+
+            assert_eq!(sweep(&plain, SECTION_ADDRESS).len(), 1);
+            assert!(sweep(&post_indexed, SECTION_ADDRESS).is_empty());
+        }
 
         #[test]
         fn test_sweep_drops_a_page_when_its_register_is_written() {

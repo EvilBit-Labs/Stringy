@@ -1,6 +1,9 @@
 //! AArch64 sweep, decoded with `fARM64`
 
-use fARM64::{Code, Decoder, DecoderOptions, FlowControl, Mnemonic, OpKind, Operand, Register};
+use fARM64::{
+    Code, Decoder, DecoderOptions, FlowControl, MemIndexMode, Mnemonic, OpKind, Operand, RegClass,
+    Register,
+};
 
 /// General-purpose registers a page can be tracked in (`x0` to `x30`).
 const TRACKED_REGISTERS: usize = 31;
@@ -8,10 +11,11 @@ const TRACKED_REGISTERS: usize = 31;
 /// The pages `ADRP` instructions have left in each register.
 type Pages = [Option<u64>; TRACKED_REGISTERS];
 
-/// The slot of a general-purpose register, or `None` for `sp` and `xzr`.
+/// The slot of a general-purpose register, or `None` for `sp`, `xzr` and
+/// every other register file: `d0` has the same number as `x0`.
 fn slot(register: Register) -> Option<usize> {
     let number = usize::from(register.number());
-    (number < TRACKED_REGISTERS).then_some(number)
+    (register.class() == RegClass::Gp && number < TRACKED_REGISTERS).then_some(number)
 }
 
 /// The slot of operand `n` when it is a register.
@@ -30,9 +34,9 @@ fn register_operand(instruction: &fARM64::Instruction, n: usize) -> Option<usize
 /// after which the following code is not known to run next. A conditional
 /// branch keeps the pages, since the fall-through path still holds them.
 ///
-/// The first-operand rule is an approximation: a store or compare drops a
-/// page it did not overwrite, and a load that writes back to its base
-/// register keeps one it did.
+/// A load or store that writes back to its base register drops that page
+/// too. The first-operand rule is an approximation: a store or compare drops
+/// a page it did not overwrite.
 ///
 /// An address read through a pointer slot (`ADRP` + load) does not count.
 pub(super) fn sweep(code: &[u8], address: u64) -> Vec<u64> {
@@ -79,6 +83,15 @@ pub(super) fn sweep(code: &[u8], address: u64) -> Vec<u64> {
                     && let Some(rt2) = register_operand(&instruction, 1)
                 {
                     pages[rt2] = None;
+                }
+                // Pre- and post-indexed addressing writes the base register.
+                for n in 0..instruction.op_count() {
+                    if let Operand::MemImm { base, mode, .. } = instruction.op(n)
+                        && mode != MemIndexMode::Offset
+                        && let Some(rn) = slot(base)
+                    {
+                        pages[rn] = None;
+                    }
                 }
             }
             _ => pages = [None; TRACKED_REGISTERS],
