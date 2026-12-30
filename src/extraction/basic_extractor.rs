@@ -18,7 +18,7 @@ use super::dedup::{CanonicalString, deduplicate, found_string_to_occurrence};
 use super::filters::{CompositeNoiseFilter, FilterContext};
 use super::helpers::extract_ascii_utf8_strings;
 use super::pe_resources::extract_resource_strings;
-use super::referenced::{can_hold_referenced_strings, mark_referenced};
+use super::referenced::{MIN_CODE_REFERENCED_CHARS, can_hold_referenced_strings, mark_referenced};
 use super::traits::{BasicExtractor, ExtractionConfig, StringExtractor};
 use super::utf16::{self, ByteOrder};
 
@@ -37,6 +37,11 @@ fn collect_all_strings(
     let mut all_strings = Vec::new();
     let relocation_targets: BTreeSet<u64> =
         container_info.relocation_targets.iter().copied().collect();
+    let code_targets: BTreeSet<u64> = container_info
+        .code_reference_targets
+        .iter()
+        .copied()
+        .collect();
 
     // Sort sections by priority from config.section_priority
     let mut sections: Vec<_> = container_info.sections.iter().collect();
@@ -75,6 +80,12 @@ fn collect_all_strings(
                 &relocation_targets,
                 ReferenceKind::Relocation,
                 0,
+            );
+            mark_referenced(
+                &mut section_strings,
+                &code_targets,
+                ReferenceKind::Code,
+                MIN_CODE_REFERENCED_CHARS,
             );
         }
         all_strings.extend(section_strings);

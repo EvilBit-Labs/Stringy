@@ -1,4 +1,5 @@
 use crate::container::ContainerParser;
+use crate::container::code_refs::{CodeArch, with_code_references};
 use crate::types::{
     BinaryFormat, ContainerInfo, ExportInfo, ImportInfo, Result, SectionInfo, SectionType,
     StringyError,
@@ -320,21 +321,24 @@ impl ContainerParser for ElfParser {
 }
 
 impl ElfParser {
-    /// Like [`Self::parse_from`], and also collects relocation targets, which
-    /// need the file bytes for REL-style entries.
+    /// Like [`Self::parse_from`], and also collects relocation and code
+    /// reference targets, which need the file bytes.
     pub(crate) fn parse_with_data(
         &self,
         elf: &goblin::elf::Elf,
         data: &[u8],
     ) -> Result<ContainerInfo> {
-        Ok(self
+        let info = self
             .parse_from(elf)?
-            .with_relocation_targets(super::relocations::elf_targets(elf, data)))
+            .with_relocation_targets(super::relocations::elf_targets(elf, data));
+        let arch = CodeArch::from_elf_machine(elf.header.e_machine);
+        Ok(with_code_references(info, data, arch))
     }
 
     /// Parse from an already-parsed goblin Elf object (avoids double-parse).
     ///
-    /// This entry point has no file bytes, so it reports no relocation targets.
+    /// This entry point has no file bytes, so it reports no relocation or code
+    /// reference targets.
     pub fn parse_from(&self, elf: &goblin::elf::Elf) -> Result<ContainerInfo> {
         let mut sections = Vec::new();
         let segments = super::relocations::elf_extents(elf);

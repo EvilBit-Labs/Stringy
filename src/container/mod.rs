@@ -8,6 +8,7 @@
 use crate::types::{BinaryFormat, ContainerInfo, Result, StringyError};
 use goblin::Object;
 
+pub(crate) mod code_refs;
 pub mod elf;
 pub mod macho;
 pub mod pe;

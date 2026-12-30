@@ -10,6 +10,14 @@ use std::collections::BTreeSet;
 
 use crate::types::{FoundString, ReferenceKind, SectionInfo, SectionType};
 
+/// Fewest characters a string needs before code evidence flags it.
+///
+/// A sweep also lands on tables and constants, and the two and three
+/// character fragments scanned from them are not text. Real strings that
+/// short (`%s`, `no`) lose code evidence with them. Relocation evidence has
+/// no minimum.
+pub(super) const MIN_CODE_REFERENCED_CHARS: usize = 4;
+
 /// Whether the strings scanned from `section` can be pointer targets.
 ///
 /// Zero-fill and unmapped sections are scanned from whatever file bytes sit

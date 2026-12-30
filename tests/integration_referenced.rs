@@ -37,6 +37,13 @@ fn row_with_text<'a>(rows: &'a [Value], text: &str, fixture: &str) -> &'a Value 
         .unwrap_or_else(|| panic!("{fixture} must have a row with text {text:?}"))
 }
 
+/// Whether the row's `referenced_by` array names `kind`.
+fn has_kind(row: &Value, kind: &str) -> bool {
+    row["referenced_by"]
+        .as_array()
+        .is_some_and(|kinds| kinds.iter().any(|k| k == kind))
+}
+
 #[test]
 fn test_string_held_through_a_data_pointer_is_referenced_in_every_format() {
     for fixture in FIXTURES {
@@ -45,26 +52,67 @@ fn test_string_held_through_a_data_pointer_is_referenced_in_every_format() {
         let row = row_with_text(&rows, POINTED_AT, fixture);
 
         assert_eq!(row["referenced"], true, "{fixture}: {row}");
+        assert!(has_kind(row, "relocation"), "{fixture}: {row}");
     }
 }
 
-/// Pins the limit of relocation evidence: a string that only code addresses
-/// leaves no relocation.
+/// Strings that code in `test_binary.c` passes straight to a function. No
+/// relocation targets them: the instruction that loads the address is the
+/// only evidence.
+#[cfg(feature = "disasm-x86")]
+const CODE_ONLY_STRINGS: [&str; 3] = [CODE_ONLY, "Project: %s", "Helper called"];
+
+#[cfg(feature = "disasm-x86")]
 #[test]
-fn test_string_addressed_only_by_code_has_no_referenced_key() {
+fn test_strings_addressed_only_by_code_are_referenced_in_every_format() {
     for fixture in FIXTURES {
         let rows = json_rows(&[fixture, "--json"]);
 
-        let row = row_with_text(&rows, CODE_ONLY, fixture);
+        for text in CODE_ONLY_STRINGS {
+            let row = row_with_text(&rows, text, fixture);
 
-        assert!(row.get("referenced").is_none(), "{fixture}: {row}");
+            assert_eq!(row["referenced"], true, "{fixture}: {row}");
+            assert!(has_kind(row, "code"), "{fixture}: {row}");
+        }
     }
 }
 
-/// The sections whose strings a relocated pointer targets in each fixture.
+/// Without the x86 decoder an x86-64 binary yields no code evidence, and
+/// relocation evidence is unaffected.
+#[cfg(not(feature = "disasm-x86"))]
+#[test]
+fn test_x86_64_rows_carry_no_code_evidence_without_the_decoder() {
+    for fixture in FIXTURES {
+        let rows = json_rows(&[fixture, "--json"]);
+
+        assert!(rows.iter().all(|row| !has_kind(row, "code")), "{fixture}");
+        let code_only = row_with_text(&rows, CODE_ONLY, fixture);
+        assert!(code_only.get("referenced").is_none(), "{fixture}");
+        let pointed_at = row_with_text(&rows, POINTED_AT, fixture);
+        assert!(has_kind(pointed_at, "relocation"), "{fixture}");
+    }
+}
+
+/// A sweep also lands on tables and constants; the fragments scanned from
+/// them are two or three characters long and must not be flagged.
+#[test]
+fn test_code_evidence_alone_never_flags_text_under_four_characters() {
+    for fixture in FIXTURES {
+        let rows = json_rows(&[fixture, "--json"]);
+
+        for row in rows.iter().filter(|row| !has_kind(row, "relocation")) {
+            let text = row["text"].as_str().expect("rows carry text");
+            if text.chars().count() < 4 {
+                assert!(row.get("referenced").is_none(), "{fixture}: {row}");
+            }
+        }
+    }
+}
+
+/// The sections whose strings a pointer or instruction targets in each fixture.
 /// Code sections hold pointer targets too (functions, stubs), and the bytes
 /// decoded there must not be flagged.
-const STRING_SECTIONS: [&str; 3] = [".rodata", ".rdata", "__TEXT,__cstring"];
+const STRING_SECTIONS: [&str; 4] = [".rodata", ".rdata", "__TEXT,__cstring", "__TEXT,__const"];
 
 #[test]
 fn test_only_section_data_rows_from_string_sections_are_referenced() {
@@ -132,6 +180,7 @@ fn test_raw_mode_never_carries_the_referenced_key() {
         let rows = json_rows(&[fixture, "--raw", "--json"]);
 
         assert!(rows.iter().all(|row| row.get("referenced").is_none()));
+        assert!(rows.iter().all(|row| row.get("referenced_by").is_none()));
     }
 }
 
