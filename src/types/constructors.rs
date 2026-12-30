@@ -45,6 +45,12 @@ impl ContainerInfo {
 }
 
 impl SectionInfo {
+    /// Whether the section holds instructions: typed as code, or executable
+    /// whatever its type.
+    pub(crate) fn is_code(&self) -> bool {
+        self.section_type == SectionType::Code || self.is_executable
+    }
+
     /// Create a new `SectionInfo` instance
     #[must_use]
     pub fn new(

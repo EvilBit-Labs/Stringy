@@ -23,7 +23,9 @@ mod x86;
 #[cfg(test)]
 mod tests;
 
-use crate::types::{ContainerInfo, SectionInfo, SectionType};
+#[cfg(test)]
+use crate::types::SectionType;
+use crate::types::{ContainerInfo, SectionInfo};
 
 /// An instruction set a sweep exists for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,8 +75,7 @@ fn code_sections<'a>(
 ) -> impl Iterator<Item = (&'a [u8], u64)> {
     sections
         .iter()
-        .filter(|s| s.is_executable || s.section_type == SectionType::Code)
-        .filter(|s| s.has_loaded_data)
+        .filter(|s| s.is_code() && s.has_loaded_data)
         .filter_map(|s| {
             let start = usize::try_from(s.offset).ok()?;
             let size = usize::try_from(s.size).ok()?;
@@ -83,18 +84,46 @@ fn code_sections<'a>(
         })
 }
 
+/// Whether a section a sweep reads claims bytes past the end of the file.
+fn runs_past_file(data: &[u8], section: &SectionInfo) -> bool {
+    section.is_code()
+        && section.has_loaded_data
+        && section
+            .offset
+            .checked_add(section.size)
+            .and_then(|end| usize::try_from(end).ok())
+            .is_none_or(|end| end > data.len())
+}
+
 /// Collects the addresses that address-forming instructions in `sections`
 /// produce.
 ///
 /// Returns nothing when `arch` is `None`, or is x86-64 in a build without
 /// the x86 decoder.
+///
+/// Sweeps at most `data.len()` bytes in total. Sections that do not overlap
+/// cannot hold more, and without the limit headers aliased over the same
+/// bytes would multiply the work and the targets.
 fn collect(data: &[u8], sections: &[SectionInfo], arch: Option<CodeArch>) -> Vec<u64> {
     let Some(arch) = arch else {
         return Vec::new();
     };
-    code_sections(data, sections)
-        .flat_map(|(code, address)| sweep(arch, code, address))
-        .collect()
+    let mut budget = data.len();
+    let mut is_cut = sections.iter().any(|s| runs_past_file(data, s));
+    let mut targets = Vec::new();
+    for (code, address) in code_sections(data, sections) {
+        let take = code.len().min(budget);
+        is_cut |= take < code.len();
+        budget -= take;
+        targets.extend(sweep(arch, code.get(..take).unwrap_or_default(), address));
+    }
+    if is_cut {
+        eprintln!(
+            "Warning: code sections overlap or run past the end of the file; \
+             some strings may be missing the referenced flag"
+        );
+    }
+    targets
 }
 
 /// The addresses the sweep for `arch` finds in one section.

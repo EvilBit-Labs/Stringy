@@ -8,7 +8,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::types::{FoundString, ReferenceKind, SectionInfo, SectionType};
+#[cfg(test)]
+use crate::types::SectionType;
+use crate::types::{FoundString, ReferenceKind, SectionInfo};
 
 /// Fewest characters a string needs before code evidence flags it.
 ///
@@ -25,7 +27,7 @@ pub(super) const MIN_CODE_REFERENCED_CHARS: usize = 4;
 /// Code is excluded because relocated pointers also target functions, jump
 /// tables and stubs, and the bytes decoded there are instructions, not text.
 pub(super) fn can_hold_referenced_strings(section: &SectionInfo) -> bool {
-    section.has_loaded_data && section.section_type != SectionType::Code && !section.is_executable
+    section.has_loaded_data && !section.is_code()
 }
 
 /// Sets `referenced` and records `kind` on every string whose address range

@@ -4,7 +4,7 @@ use super::*;
 
 const SECTION_ADDRESS: u64 = 0x1000;
 
-/// 4 KiB of bytes that follow no instruction encoding on purpose.
+/// About 4 KiB of pseudo-random bytes, not a multiple of any instruction size.
 fn garbage() -> Vec<u8> {
     (0..4099u32)
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
@@ -42,6 +42,17 @@ fn test_code_sections_skips_sections_that_are_not_loaded_code() {
         .collect();
 
     assert_eq!(read, [(16, 0x3000)]);
+}
+
+#[test]
+fn test_runs_past_file_is_true_only_for_swept_sections_that_overrun() {
+    let data = [0u8; 64];
+    let unloaded = code_section(48, 1 << 40).with_loaded_data(false);
+
+    assert!(runs_past_file(&data, &code_section(48, 17)));
+    assert!(runs_past_file(&data, &code_section(u64::MAX - 4, 16)));
+    assert!(!runs_past_file(&data, &code_section(48, 16)));
+    assert!(!runs_past_file(&data, &unloaded));
 }
 
 #[test]
@@ -216,6 +227,18 @@ mod aarch64 {
     }
 
     #[test]
+    fn test_fallback_sweep_keeps_a_page_for_its_whole_lifetime() {
+        let mut words = vec![ADRP_X19];
+        words.extend([CBZ_X1; 7]);
+        words.push(ADD_X0_X19);
+
+        assert_eq!(
+            aarch64_fallback::sweep(&bytes(&words), SECTION_ADDRESS),
+            [0x2010]
+        );
+    }
+
+    #[test]
     fn test_fallback_sweep_survives_garbage_and_truncated_input() {
         let data = garbage();
 
@@ -235,6 +258,16 @@ mod aarch64 {
         assert_eq!(targets, [0x2010]);
     }
 
+    #[test]
+    fn test_collect_sweeps_no_more_bytes_than_the_file_holds() {
+        let data = bytes(&[ADRP_X0, ADD_X0_X0]);
+        let sections = vec![code_section(0, 8); 100];
+
+        let targets = collect(&data, &sections, Some(CodeArch::Aarch64));
+
+        assert_eq!(targets, [0x2010]);
+    }
+
     #[cfg(feature = "disasm-arm64")]
     mod decoded {
         use super::super::super::aarch64::sweep;
@@ -242,12 +275,28 @@ mod aarch64 {
 
         /// `mov x0, x1`
         const MOV_X0_X1: u32 = 0xAA01_03E0;
+        /// `ldp x1, x0, [sp]`
+        const LDP_X1_X0: u32 = 0xA940_03E1;
         /// `bl pc + 8`
         const BL: u32 = 0x9400_0002;
 
         #[test]
         fn test_sweep_drops_a_page_when_its_register_is_written() {
             let code = bytes(&[ADRP_X0, MOV_X0_X1, ADD_X0_X0]);
+
+            assert!(sweep(&code, SECTION_ADDRESS).is_empty());
+        }
+
+        #[test]
+        fn test_sweep_drops_a_page_when_a_pair_load_writes_its_register() {
+            let code = bytes(&[ADRP_X0, LDP_X1_X0, ADD_X0_X0]);
+
+            assert!(sweep(&code, SECTION_ADDRESS).is_empty());
+        }
+
+        #[test]
+        fn test_sweep_drops_every_page_at_an_invalid_instruction() {
+            let code = bytes(&[ADRP_X0, u32::MAX, ADD_X0_X0]);
 
             assert!(sweep(&code, SECTION_ADDRESS).is_empty());
         }

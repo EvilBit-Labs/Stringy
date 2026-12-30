@@ -66,9 +66,7 @@ fn collect_all_strings(
         }
 
         // Filter code sections by both type and executable flag
-        if (section.section_type == SectionType::Code || section.is_executable)
-            && !config.scan_code_sections
-        {
+        if section.is_code() && !config.scan_code_sections {
             continue;
         }
 

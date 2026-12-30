@@ -24,10 +24,15 @@ fn register_operand(instruction: &fARM64::Instruction, n: usize) -> Option<usize
 /// The addresses `ADR` and `ADRP` + `ADD` form in `code`.
 ///
 /// An `ADD` counts while its source register still holds the page an `ADRP`
-/// wrote: another write to the register drops the page, and so does a call,
-/// an unconditional branch or a return, after which the following code is
-/// not known to run next. A conditional branch keeps the pages, since the
-/// fall-through path still holds them.
+/// left there. A page is dropped when a later instruction names the register
+/// as its first operand, which is the destination for most instructions, and
+/// every page is dropped at a call, an unconditional branch or a return,
+/// after which the following code is not known to run next. A conditional
+/// branch keeps the pages, since the fall-through path still holds them.
+///
+/// The first-operand rule is an approximation: a store or compare drops a
+/// page it did not overwrite, and a load that writes back to its base
+/// register keeps one it did.
 ///
 /// An address read through a pointer slot (`ADRP` + load) does not count.
 pub(super) fn sweep(code: &[u8], address: u64) -> Vec<u64> {

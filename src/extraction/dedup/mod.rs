@@ -62,7 +62,7 @@ pub struct StringOccurrence {
     /// Whether a relocated data pointer or an instruction targets this occurrence
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub referenced: bool,
-    /// The kinds of evidence that flagged this occurrence, sorted
+    /// The kinds of evidence that flagged this occurrence
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub referenced_by: Vec<ReferenceKind>,
 }

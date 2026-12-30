@@ -184,8 +184,8 @@ pub struct ContainerInfo {
     ///
     /// Unordered and possibly with duplicates. Collected by a linear sweep of
     /// the executable sections, so an entry is evidence that code refers to
-    /// the address, not proof. Empty when the architecture has no decoder in
-    /// this build, for fat Mach-O and for `ElfParser::parse_from`.
+    /// the address, not proof. Empty when this build has no sweep for the
+    /// architecture, for fat Mach-O and for `ElfParser::parse_from`.
     pub code_reference_targets: Vec<u64>,
 }
 
@@ -373,8 +373,7 @@ pub struct FoundString {
     /// The kinds of evidence that flagged this string, sorted and without
     /// duplicates
     ///
-    /// Empty on an unflagged string, and on one flagged only through
-    /// [`FoundString::with_referenced`]. Omitted from JSON when empty.
+    /// Empty when no evidence kind was recorded. Omitted from JSON when empty.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub referenced_by: Vec<ReferenceKind>,
     /// Relevance score for ranking

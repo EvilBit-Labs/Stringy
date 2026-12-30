@@ -204,15 +204,17 @@ fn test_rebase_stream_outside_the_file_warns_and_still_succeeds() {
 /// Byte offset of `sh_size` in a 64-bit ELF section header.
 const ELF64_SH_SIZE_OFFSET: usize = 32;
 
-/// The code sweep reads bytes an attacker controls: it must get through code
-/// that is not code, and through a section whose header runs past the file.
+/// The code sweep reads bytes an attacker controls. Two patches of each ELF
+/// fixture, applied separately because a section whose header runs past the
+/// file is not loaded and so is not swept: `.text` filled with bytes that are
+/// not code, and `.text` stretched past the end of the file.
 #[test]
 fn test_garbage_or_oversized_code_section_still_analyzes() {
     for fixture in [
         "tests/fixtures/test_binary_elf",
         "tests/fixtures/test_binary_elf_arm64",
     ] {
-        let mut data = std::fs::read(fixture).expect("fixture must exist");
+        let data = std::fs::read(fixture).expect("fixture must exist");
         let elf = goblin::elf::Elf::parse(&data).expect("fixture must parse");
         let (index, text) = elf
             .section_headers
@@ -225,20 +227,25 @@ fn test_garbage_or_oversized_code_section_still_analyzes() {
         let size_field = usize::try_from(elf.header.e_shoff).expect("offset fits")
             + index * usize::from(elf.header.e_shentsize)
             + ELF64_SH_SIZE_OFFSET;
-        for (position, byte) in data[start..end].iter_mut().enumerate() {
+
+        let mut garbage = data.clone();
+        for (position, byte) in garbage[start..end].iter_mut().enumerate() {
             *byte = (position.wrapping_mul(2_654_435_761) >> 13) as u8;
         }
-        data[size_field..size_field + 8].copy_from_slice(&(u64::MAX / 2).to_le_bytes());
-        let file = tempfile::NamedTempFile::new().expect("temp file");
-        std::fs::write(file.path(), &data).expect("write patched fixture");
+        let mut oversized = data.clone();
+        oversized[size_field..size_field + 8].copy_from_slice(&(u64::MAX / 2).to_le_bytes());
 
-        let rows = json_rows(&[file.path().to_str().expect("UTF-8 temp path"), "--json"]);
+        for patched in [garbage, oversized] {
+            let file = tempfile::NamedTempFile::new().expect("temp file");
+            std::fs::write(file.path(), &patched).expect("write patched fixture");
 
-        // Still parsed as ELF, not scanned as an unknown blob.
-        assert!(
-            rows.iter().any(|row| row["section"] == ".rodata"),
-            "{fixture}"
-        );
+            let rows = json_rows(&[file.path().to_str().expect("UTF-8 temp path"), "--json"]);
+
+            assert!(
+                rows.iter().any(|row| row["section"] == ".rodata"),
+                "{fixture}: still parsed as ELF, not scanned as an unknown blob"
+            );
+        }
     }
 }
 
