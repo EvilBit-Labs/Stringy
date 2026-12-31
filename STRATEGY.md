@@ -11,7 +11,7 @@ Admins, red teamers, incident responders, and developers regularly end up holdin
 
 ## Positioning
 
-Stringy is `strings` with format awareness: it uses the format of whatever file it is given to find the text that is really there. You point it at the file and read the output, or take the same results as parsable JSON in a pipeline. A disassembler is a heavy answer to a question that gets asked routinely and quickly: "What the hell is this binary?"
+Stringy is `strings` with format awareness: it uses the format of an ELF, PE, or Mach-O file to find the text that is really there, and falls back to a plain byte scan for anything else. You point it at the file and read the output, or take the same results as parsable JSON in a pipeline. A disassembler is a heavy answer to a question that gets asked routinely and quickly: "What the hell is this binary?"
 
 ## Users
 
@@ -23,7 +23,7 @@ Stringy is `strings` with format awareness: it uses the format of whatever file 
 
 - No emulation or deobfuscation. Stringy reports strings present in the file; recovering stack strings or encoded strings by running code is FLOSS's job.
 - Not a disassembler or reverse-engineering workbench. No projects, sessions, or interactive analysis; an internal disassembly pass is fine if the user still just points and reads.
-- No parity promise with `strings`. Default output is filtered and may omit byte runs `strings` would print; `--raw` shows everything.
+- No parity promise with `strings`. Default output is filtered and may omit byte runs `strings` would print; `--raw` skips classification and ranking, but still drops noise and merges duplicates.
 
 _Resist a change when:_ it makes the user do more than point Stringy at a file and read, or it recovers strings by executing or emulating the file's code.
 
