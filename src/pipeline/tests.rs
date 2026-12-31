@@ -53,6 +53,18 @@ fn load_file_empty_file_returns_empty_buffer() {
 }
 
 #[test]
+#[cfg(unix)]
+fn load_file_zero_size_device_returns_io_error() {
+    // A device reports size zero but is not an empty regular file; it must
+    // not be reported as a successfully loaded empty input.
+    let result = load_file(std::path::Path::new("/dev/null"));
+    assert!(
+        matches!(result, Err(StringyError::IoError(_))),
+        "a zero-size device must return IoError"
+    );
+}
+
+#[test]
 fn load_file_missing_file_returns_io_error() {
     let tmp = tempfile::NamedTempFile::new().expect("create temp file");
     let path = tmp.path().to_path_buf();

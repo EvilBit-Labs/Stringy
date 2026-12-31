@@ -560,9 +560,9 @@ dependencies = [
 
 [[package]]
 name = "mmap-guard"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f91ca2330f8b24e1f3c24e2562a1c8e798e92c83a19ee9d33aa59f8d45454322"
+checksum = "979cb6f0d98eb3330299139a2b83814fdecb5cf2ae4fbf0919e92df8fb964caa"
 dependencies = [
  "fs4",
  "libc",
