@@ -1,4 +1,5 @@
 use crate::container::ContainerParser;
+use crate::container::code_refs::{CodeArch, with_code_references};
 use crate::types::{
     BinaryFormat, ContainerInfo, ExportInfo, ImportInfo, Result, SectionInfo, SectionType,
     StringyError,
@@ -314,9 +315,13 @@ impl MachoParser {
     /// Parse from an already-parsed goblin Mach object (avoids double-parse).
     pub fn parse_from(&self, mach: &Mach, data: &[u8]) -> Result<ContainerInfo> {
         match mach {
-            Mach::Binary(macho) => Ok(self
-                .parse_single_macho(macho)?
-                .with_relocation_targets(super::relocations::macho_targets(macho, data))),
+            Mach::Binary(macho) => {
+                let info = self
+                    .parse_single_macho(macho)?
+                    .with_relocation_targets(super::relocations::macho_targets(macho, data));
+                let arch = CodeArch::from_macho_cputype(macho.header.cputype);
+                Ok(with_code_references(info, data, arch))
+            }
             // A fat slice reports section offsets relative to the slice while
             // strings are extracted from the whole file, so its string
             // addresses cannot be matched; no targets are collected for it.

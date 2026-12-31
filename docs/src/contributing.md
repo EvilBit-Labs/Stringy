@@ -58,6 +58,7 @@ src/
 |   +-- pe/              # PE parser
 |   +-- macho/           # Mach-O parser
 |   +-- relocations/     # Addresses that relocated pointers target
+|   +-- code_refs/       # Addresses that instructions form (x86-64, ARM64)
 +-- extraction/
 |   +-- mod.rs           # Extraction orchestration
 |   +-- ascii/           # ASCII/UTF-8 extraction

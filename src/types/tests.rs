@@ -205,12 +205,41 @@ fn test_found_string_referenced_is_serialized_when_true() {
 }
 
 #[test]
+fn test_found_string_referenced_by_is_serialized_in_lowercase_when_set() {
+    let found_string = create_test_found_string()
+        .with_referenced_by(vec![ReferenceKind::Code, ReferenceKind::Relocation]);
+
+    let json = serde_json::to_string(&found_string).expect("Serialization failed");
+
+    assert!(json.contains("\"referenced\":true"));
+    assert!(json.contains("\"referenced_by\":[\"relocation\",\"code\"]"));
+}
+
+#[test]
+fn test_found_string_with_referenced_by_removes_duplicate_kinds() {
+    let found_string = create_test_found_string()
+        .with_referenced_by(vec![ReferenceKind::Code, ReferenceKind::Code]);
+
+    assert_eq!(found_string.referenced_by, [ReferenceKind::Code]);
+}
+
+#[test]
+fn test_found_string_with_empty_referenced_by_keeps_the_flag() {
+    let found_string = create_test_found_string()
+        .with_referenced(true)
+        .with_referenced_by(Vec::new());
+
+    assert!(found_string.referenced);
+}
+
+#[test]
 fn test_found_string_without_referenced_key_deserializes_as_unreferenced() {
     let json = serde_json::to_string(&create_test_found_string()).expect("Serialization failed");
 
     let parsed: FoundString = serde_json::from_str(&json).expect("Deserialization failed");
 
     assert!(!parsed.referenced);
+    assert!(parsed.referenced_by.is_empty());
 }
 
 #[test]

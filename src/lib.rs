@@ -49,9 +49,9 @@ pub mod types;
 
 // Re-export commonly used types
 pub use types::{
-    BinaryFormat, ContainerInfo, Encoding, ExportInfo, FoundString, ImportInfo, ResourceMetadata,
-    ResourceStringEntry, ResourceStringTable, ResourceType, Result, SectionInfo, SectionType,
-    StringContext, StringSource, StringyError, Tag,
+    BinaryFormat, ContainerInfo, Encoding, ExportInfo, FoundString, ImportInfo, ReferenceKind,
+    ResourceMetadata, ResourceStringEntry, ResourceStringTable, ResourceType, Result, SectionInfo,
+    SectionType, StringContext, StringSource, StringyError, Tag,
 };
 
 // Re-export extraction framework types

@@ -72,6 +72,7 @@ impl Pipeline {
                 s.display_score = Some(0);
                 s.tags = Vec::new();
                 s.referenced = false;
+                s.referenced_by = Vec::new();
             }
             strings.sort_by_key(|s| s.offset);
             pb.finish_and_clear();

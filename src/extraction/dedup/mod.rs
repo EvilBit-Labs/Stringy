@@ -9,7 +9,7 @@ mod scoring;
 #[cfg(test)]
 mod tests;
 
-use crate::types::{Encoding, FoundString, StringSource, Tag};
+use crate::types::{Encoding, FoundString, ReferenceKind, StringSource, Tag};
 use scoring::calculate_combined_score;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -59,9 +59,12 @@ pub struct StringOccurrence {
     pub confidence: f32,
     /// Length of the string in bytes
     pub length: u32,
-    /// Whether a relocated data pointer targets this occurrence
+    /// Whether a relocated data pointer or an instruction targets this occurrence
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub referenced: bool,
+    /// The kinds of evidence that flagged this occurrence
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub referenced_by: Vec<ReferenceKind>,
 }
 
 impl CanonicalString {
@@ -99,6 +102,7 @@ impl StringOccurrence {
             confidence: 1.0,
             length,
             referenced: false,
+            referenced_by: Vec::new(),
         }
     }
 
@@ -144,10 +148,17 @@ impl StringOccurrence {
         self
     }
 
-    /// Set whether a relocated data pointer targets this occurrence
+    /// Set whether a relocated data pointer or an instruction targets this occurrence
     #[must_use]
     pub fn with_referenced(mut self, referenced: bool) -> Self {
         self.referenced = referenced;
+        self
+    }
+
+    /// Set the kinds of evidence that flagged this occurrence
+    #[must_use]
+    pub fn with_referenced_by(mut self, kinds: Vec<ReferenceKind>) -> Self {
+        self.referenced_by = kinds;
         self
     }
 }
@@ -272,7 +283,8 @@ pub fn found_string_to_occurrence(fs: FoundString) -> StringOccurrence {
         .with_original_tags(fs.tags)
         .with_original_score(fs.score)
         .with_confidence(fs.confidence)
-        .with_referenced(fs.referenced);
+        .with_referenced(fs.referenced)
+        .with_referenced_by(fs.referenced_by);
 
     if let Some(rva) = fs.rva {
         occurrence = occurrence.with_rva(rva);
@@ -292,7 +304,8 @@ impl CanonicalString {
     ///
     /// Uses the first occurrence's metadata as the representative, with merged
     /// tags and combined score. The highest confidence from all occurrences
-    /// is used, and the result is `referenced` if any occurrence is.
+    /// is used, and the result is `referenced` if any occurrence is, with the
+    /// union of the occurrences' evidence kinds.
     ///
     /// # Returns
     ///
@@ -315,7 +328,13 @@ impl CanonicalString {
         .with_tags(self.merged_tags.clone())
         .with_score(self.combined_score)
         .with_confidence(max_confidence)
-        .with_referenced(self.occurrences.iter().any(|occ| occ.referenced));
+        .with_referenced(self.occurrences.iter().any(|occ| occ.referenced))
+        .with_referenced_by(
+            self.occurrences
+                .iter()
+                .flat_map(|occ| occ.referenced_by.iter().copied())
+                .collect(),
+        );
 
         if let Some(rva) = first_occurrence.rva {
             fs = fs.with_rva(rva);

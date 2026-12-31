@@ -122,6 +122,8 @@ fn flow1_raw_piped_output_no_score_header() {
         .stdout(predicate::str::contains("Score").not());
 }
 
+// The top rows are ranked by code evidence, which needs the x86 decoder.
+#[cfg(feature = "disasm-x86")]
 #[test]
 fn flow1_top3_json_snapshot() {
     let assert = stringy()

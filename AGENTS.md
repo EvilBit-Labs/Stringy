@@ -27,14 +27,14 @@ Stringy extracts meaningful strings from ELF, PE, and Mach-O binaries using form
 
 ## Module Structure
 
-| Module            | Purpose                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `container/`      | Format detection, section analysis, imports/exports via `goblin`; `relocations/` collects the addresses relocated pointers target |
-| `extraction/`     | ASCII/UTF-8/UTF-16 extraction, referenced-string marking, deduplication, PE resources                                             |
-| `classification/` | Semantic tagging (URLs, IPs, domains, paths, GUIDs), ranking                                                                      |
-| `output/`         | Formatters: `json/`, `table/` (tty/plain), `yara/`                                                                                |
-| `pipeline/`       | Orchestrator: config, filtering, score normalization, `Pipeline::run`                                                             |
-| `types/`          | Core data structures, error handling with `thiserror`                                                                             |
+| Module            | Purpose                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `container/`      | Format detection, section analysis, imports/exports via `goblin`; `relocations/` collects the addresses relocated pointers target, `code_refs/` the addresses instructions form |
+| `extraction/`     | ASCII/UTF-8/UTF-16 extraction, referenced-string marking, deduplication, PE resources                                                                                           |
+| `classification/` | Semantic tagging (URLs, IPs, domains, paths, GUIDs), ranking                                                                                                                    |
+| `output/`         | Formatters: `json/`, `table/` (tty/plain), `yara/`                                                                                                                              |
+| `pipeline/`       | Orchestrator: config, filtering, score normalization, `Pipeline::run`                                                                                                           |
+| `types/`          | Core data structures, error handling with `thiserror`                                                                                                                           |
 
 ## Key Patterns
 
@@ -67,6 +67,7 @@ Container parsers assign weights (1.0-10.0) based on string likelihood. Higher =
 just gen-fixtures # Regenerate the committed test fixtures (ELF/PE/Mach-O via Zig cross-compilation)
 just check      # Pre-commit: fmt + lint + test
 just test       # Run tests with nextest
+just test-min   # Run tests with the decoder features off
 just lint       # Full lint suite
 just fix        # Auto-fix clippy warnings
 just ci-check   # Full CI suite locally
@@ -99,6 +100,8 @@ Do feature work in a separate git worktree, not the main checkout: the maintaine
 ## Key Dependencies
 
 - `goblin` - Binary format parsing (ELF, PE, Mach-O)
+- `iced-x86` - x86-64 instruction decoding for code-referenced strings (optional, feature `disasm-x86`, on by default)
+- `fARM64` - ARM64 instruction decoding for code-referenced strings (optional, feature `disasm-arm64`, on by default; a built-in matcher replaces it when off)
 - `mmap-guard` - Safe memory-mapped file I/O (wraps `memmap2`)
 - `pelite` - PE resource extraction
 - `msvc-demangler` - MSVC symbol demangling for PE binaries (Windows `?`-prefixed symbols)

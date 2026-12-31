@@ -47,23 +47,40 @@ Strings with multiple semantic tags receive additional (diminishing) bonuses for
 
 ### Referenced Strings
 
-A string is *referenced* when a relocated data pointer in the binary points at it. Position-independent binaries record every absolute pointer the loader has to adjust, and a pointer to a string is one of them, so this is evidence that the program holds the string's address. It survives stripping and needs no disassembly.
+A string is *referenced* when the binary holds evidence that the program uses its address. Stringy reads two kinds of evidence, and both survive stripping:
 
-A referenced string receives a fixed boost of 50, the same as the default URL tag boost, on top of any tag boosts. With `--debug` the 50 is included in `semantic_boost`, and JSON output marks the string with `"referenced": true` (see [Output Formats](./output-formats.md)).
+- **Relocation**: a relocated data pointer points at the string. Position-independent binaries record every absolute pointer the loader has to adjust, and a pointer to a string is one of them. This finds strings held through a pointer in data (a pointer table, a global `const char *`, a struct field).
+- **Code**: an instruction forms the string's address. Stringy sweeps the executable sections of x86-64 and ARM64 binaries for instructions that produce an address relative to the program counter, which is how code passes a string to a function.
 
-A string that is **not** marked may still be used. Code usually reaches a string with an instruction-relative address, which leaves no relocation, so only strings held through a pointer in data (a pointer table, a global `const char *`, a struct field) are found this way. Only the relocation forms listed under [Binary Formats](./binary-formats.md#referenced-strings) are read, so these inputs produce few or no referenced strings:
+A referenced string receives a fixed boost of 50, the same as the default URL tag boost, on top of any tag boosts. A string with both kinds of evidence gets the boost once. With `--debug` the 50 is included in `semantic_boost`. JSON output marks the string with `"referenced": true` and names the evidence in `"referenced_by"` (see [Output Formats](./output-formats.md)).
 
-- Executables with no relocation table, which is most that are not position-independent
+A string that is **not** marked may still be used. Only the forms listed under [Binary Formats](./binary-formats.md#referenced-strings) are read, so these inputs produce few or no referenced strings:
+
+- Code for architectures other than x86-64 and ARM64, including 32-bit x86 and ARM: no code evidence
+- Executables with no relocation table, which is most that are not position-independent: no relocation evidence
 - ELF binaries that pack their relative relocations (`DT_RELR`), common on current Linux distributions: most pointers are missed
-- ELF binaries for machines other than x86-64, x86, AArch64 and ARM
-- Mach-O binaries that use chained fixups (`LC_DYLD_CHAINED_FIXUPS`), common on current arm64 macOS
-- Universal (fat) Mach-O binaries
-- ELF object files (`.o`) and unrecognized formats
+- Mach-O binaries that use chained fixups (`LC_DYLD_CHAINED_FIXUPS`), common on current arm64 macOS: no relocation evidence
+- Universal (fat) Mach-O binaries, ELF object files (`.o`) and unrecognized formats
 - Anything run with `--raw`
 
-Bytes in code sections are never marked, even when a pointer targets them: such pointers usually lead to functions. This is a limitation for the rare binary that stores text in a code section. When the same text appears at more than one address, a pointer at any copy marks the string.
+Code evidence has limits of its own:
 
-If relocation data is malformed or cut short, Stringy keeps what it read and prints a warning to stderr, since some strings may be missing the mark.
+- Only instructions that form an address count: `lea` with a RIP-relative operand on x86-64, and `ADR` or `ADRP` followed by `ADD` on ARM64. An instruction that reads the string's bytes directly, an address loaded through a pointer slot, and an address built across several instructions in any other way are not followed.
+- The sweep reads each executable section from start to end, so it also decodes data stored between functions. A mark from code is evidence, not proof. Two cases leave bytes unread, and both print the same `Warning:` line to stderr. A section that claims bytes past the end of the file is read up to the end of the file, and the sweep goes on to the next section. Separately, the sweep reads no more bytes in total than the file holds: sections whose headers overlap can use that budget up, and once it is spent the rest of that section and every later section are not read. Strings referenced only from unread bytes stay unmarked.
+- Code evidence marks a string only when it has at least four characters. Shorter fragments a sweep lands on are almost always pieces of tables and constants, so real strings that short (`%s`, `no`) are marked only by a relocation.
+
+Bytes in code sections are never marked, even when a pointer or instruction targets them: such addresses usually lead to functions. This is a limitation for the rare binary that stores text in a code section. When the same text appears at more than one address, evidence for any copy marks the string.
+
+If relocation data is malformed or cut short, Stringy keeps what it read and prints a warning to stderr, since some strings may be missing the mark. Code that does not decode is skipped without a warning.
+
+#### Building without a decoder
+
+The instruction decoders are Cargo features, both on by default:
+
+| Feature        | Crate      | With the feature off                                                                                 |
+| -------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
+| `disasm-x86`   | `iced-x86` | x86-64 binaries get no code evidence                                                                 |
+| `disasm-arm64` | `fARM64`   | A small built-in matcher reads ARM64 code. It is best effort and may mark fewer or different strings |
 
 ## Noise Penalty
 

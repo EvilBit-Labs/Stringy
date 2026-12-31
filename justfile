@@ -154,6 +154,11 @@ test:
 test-ci:
     {{ mise_exec }} cargo nextest run --workspace --all-features --no-capture
 
+# Run tests with the optional decoders (disasm-x86, disasm-arm64) compiled out
+[group('test')]
+test-min:
+    {{ mise_exec }} cargo nextest run --workspace --no-default-features --no-capture
+
 # Run all tests including ignored/slow tests across workspace
 [group('test')]
 test-all:
@@ -180,6 +185,7 @@ bench:
 gen-fixtures:
     just ensure-dir tests/fixtures
     {{ mise_exec }} zig cc -target x86_64-linux-gnu -fPIE -pie -o tests/fixtures/test_binary_elf tests/fixtures/test_binary.c
+    {{ mise_exec }} zig cc -target aarch64-linux-gnu -fPIE -pie -o tests/fixtures/test_binary_elf_arm64 tests/fixtures/test_binary.c
     {{ mise_exec }} zig cc -target x86_64-windows-gnu -o tests/fixtures/test_binary_pe.exe tests/fixtures/test_binary.c
     {{ mise_exec }} zig rc /fo tests/fixtures/test_binary_with_resources.res -- tests/fixtures/test_binary_with_resources.rc
     {{ mise_exec }} zig cc -target x86_64-windows-gnu -o tests/fixtures/test_binary_with_resources.exe tests/fixtures/test_binary_with_resources.c tests/fixtures/test_binary_with_resources.res
@@ -187,6 +193,7 @@ gen-fixtures:
     # Zig bundles macOS libc stubs, so this works from any host without an Apple SDK.
     # The fixture only needs to be a valid Mach-O container for parser tests, not a runnable binary.
     {{ mise_exec }} zig cc -target x86_64-macos -o tests/fixtures/test_binary_macho tests/fixtures/test_binary.c
+    {{ mise_exec }} zig cc -target aarch64-macos -o tests/fixtures/test_binary_macho_arm64 tests/fixtures/test_binary.c
     just gen-static-fixtures
 
 # Write the committed, platform-independent fixtures (empty file + unknown
@@ -231,7 +238,7 @@ coverage-check:
 
 # Full local CI parity check (compiled fixtures are committed; see gen-fixtures)
 [group('ci')]
-ci-check: pre-commit-run fmt-check lint-rust lint-rust-min test-ci build-release audit coverage-check dist-check
+ci-check: pre-commit-run fmt-check lint-rust lint-rust-min test-ci test-min build-release audit coverage-check dist-check
 
 # Development and Execution
 

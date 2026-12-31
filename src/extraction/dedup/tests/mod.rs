@@ -44,6 +44,7 @@ fn create_test_string(
         length,
         tags,
         referenced: false,
+        referenced_by: Vec::new(),
         score,
         section_weight: None,
         semantic_boost: None,

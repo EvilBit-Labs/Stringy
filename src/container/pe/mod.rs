@@ -1,4 +1,5 @@
 use crate::container::ContainerParser;
+use crate::container::code_refs::{CodeArch, with_code_references};
 use crate::extraction::pe_resources;
 use crate::types::{
     BinaryFormat, ContainerInfo, ExportInfo, ImportInfo, Result, SectionInfo, SectionType,
@@ -347,10 +348,10 @@ impl PeParser {
             }
         };
 
-        Ok(
-            ContainerInfo::new(BinaryFormat::Pe, sections, imports, exports, resources)
-                .with_relocation_targets(super::relocations::pe_targets(pe, data)),
-        )
+        let info = ContainerInfo::new(BinaryFormat::Pe, sections, imports, exports, resources)
+            .with_relocation_targets(super::relocations::pe_targets(pe, data));
+        let arch = CodeArch::from_pe_machine(pe.header.coff_header.machine);
+        Ok(with_code_references(info, data, arch))
     }
 }
 

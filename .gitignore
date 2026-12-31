@@ -129,6 +129,8 @@ stringy-output/*
 tests/fixtures/*
 !tests/fixtures/README.md
 !tests/fixtures/test_binary.c
+!tests/fixtures/test_binary_elf_arm64
+!tests/fixtures/test_binary_macho_arm64
 !tests/fixtures/test_binary_with_resources.c
 !tests/fixtures/test_binary_with_resources.rc
 !tests/fixtures/test_empty.bin
