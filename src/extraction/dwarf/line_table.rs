@@ -27,6 +27,9 @@ pub(super) fn read_source_files<'a>(
     }
     let header_length = input.read_length(format)?;
     let mut input = input.split(header_length)?;
+    // Every string scan below stays inside the header, so this covers a
+    // long or unterminated inline string that no entry charge would.
+    out.charge(header_length)?;
     // Minimum instruction length, maximum operations (from version 4),
     // default is_stmt, line base, line range.
     input.skip(if version >= 4 { 5 } else { 4 })?;
@@ -89,10 +92,12 @@ fn emit_path<'a>(
     };
     // Directory 0 is the build directory. It has its own row and is not
     // prepended, so paths read as the compiler was given them.
-    let directory = usize::try_from(directory)
+    let index = usize::try_from(directory)
         .ok()
-        .filter(|index| *index != 0 && !name.starts_with(b"/"))
-        .and_then(|index| directories.get(index));
+        .filter(|index| *index != 0 && !name.starts_with(b"/"));
+    let directory = index.and_then(|index| directories.get(index));
+    // An index past the list is damage; the name is still worth a row.
+    out.is_damaged |= index.is_some() && directory.is_none();
     match directory
         .map(|directory| strings.text(out, *directory))
         .transpose()?
@@ -144,9 +149,14 @@ fn read_form<'a>(
         gimli::DW_FORM_strp => {
             AttributeValue::DebugStrRef(gimli::DebugStrOffset(input.read_offset(format)?))
         }
-        gimli::DW_FORM_strx => AttributeValue::DebugStrOffsetsIndex(gimli::DebugStrOffsetsIndex(
-            usize::try_from(input.read_uleb128()?).map_err(|_| StopReason::Damage)?,
-        )),
+        gimli::DW_FORM_strp_sup | gimli::DW_FORM_GNU_strp_alt => {
+            AttributeValue::DebugStrRefSup(gimli::DebugStrOffset(input.read_offset(format)?))
+        }
+        gimli::DW_FORM_strx => string_index(input.read_uleb128()?)?,
+        gimli::DW_FORM_strx1 => string_index(input.read_uint(1)?)?,
+        gimli::DW_FORM_strx2 => string_index(input.read_uint(2)?)?,
+        gimli::DW_FORM_strx3 => string_index(input.read_uint(3)?)?,
+        gimli::DW_FORM_strx4 => string_index(input.read_uint(4)?)?,
         gimli::DW_FORM_udata => AttributeValue::Udata(input.read_uleb128()?),
         gimli::DW_FORM_data1 => AttributeValue::Udata(u64::from(input.read_u8()?)),
         gimli::DW_FORM_data2 => AttributeValue::Udata(u64::from(input.read_u16()?)),
@@ -156,11 +166,32 @@ fn read_form<'a>(
             input.skip(16)?; // an MD5 sum
             AttributeValue::Udata(0)
         }
-        gimli::DW_FORM_block => {
-            let length = input.read_uleb128()?;
-            input.skip(usize::try_from(length).map_err(|_| StopReason::Damage)?)?;
-            AttributeValue::Udata(0)
-        }
+        // The rest can only describe a field this reader has no use for, such
+        // as a vendor's; each is read so the fields after it stay aligned.
+        gimli::DW_FORM_flag => AttributeValue::Udata(input.read_uint(1)?),
+        gimli::DW_FORM_sdata => AttributeValue::Sdata(input.read_sleb128()?),
+        gimli::DW_FORM_sec_offset => AttributeValue::Udata(input.read_offset(format)? as u64),
+        gimli::DW_FORM_block => skip_block(input, None)?,
+        gimli::DW_FORM_block1 => skip_block(input, Some(1))?,
+        gimli::DW_FORM_block2 => skip_block(input, Some(2))?,
+        gimli::DW_FORM_block4 => skip_block(input, Some(4))?,
         _ => return Err(StopReason::Damage),
     })
+}
+
+fn string_index<'a>(index: u64) -> Result<Value<'a>, StopReason> {
+    let index = usize::try_from(index).map_err(|_| StopReason::Damage)?;
+    Ok(AttributeValue::DebugStrOffsetsIndex(
+        gimli::DebugStrOffsetsIndex(index),
+    ))
+}
+
+/// Skips a block whose length is a fixed-width integer, or a ULEB128.
+fn skip_block<'a>(input: &mut Slice<'a>, width: Option<usize>) -> Result<Value<'a>, StopReason> {
+    let length = match width {
+        Some(width) => input.read_uint(width)?,
+        None => input.read_uleb128()?,
+    };
+    input.skip(usize::try_from(length).map_err(|_| StopReason::Damage)?)?;
+    Ok(AttributeValue::Udata(0))
 }

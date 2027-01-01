@@ -133,6 +133,66 @@ fn test_read_sections_reads_a_version_4_file_list() {
 }
 
 #[test]
+fn test_read_sections_reads_indexed_supplementary_and_vendor_fields_of_a_file_list() {
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: line table
+    let mut fields = vec![1, 1, 1, 0, 1, 1]; // instruction and line settings
+    // One directory, whose path is in a supplementary file (GNU_strp_alt).
+    fields.extend([1, 1, 0xa1, 0x3e, 1, 9, 0, 0, 0]);
+    // Two files: path as strx1, then a vendor field (0x2001) as a flag.
+    fields.extend([2, 1, 0x25, 0x81, 0x40, 0x0c, 2, 0, 1, 1, 0]);
+    let line = line_table(5, &fields);
+    let offsets = [0, 0, 0, 0, 4, 0, 0, 0]; // a DWARF 4 unit has no offsets header
+    let sections = Sections::from([
+        (".debug_abbrev", &abbrev[..]),
+        (
+            ".debug_info",
+            &[12, 0, 0, 0, 4, 0, 0, 0, 0, 0, 8, 1, 0, 0, 0, 0][..],
+        ),
+        (".debug_str", b"a.c\0b.h\0"),
+        (".debug_str_offsets", &offsets),
+        (".debug_line", &line),
+    ]);
+
+    let rows = read_sections(&sections, RunTimeEndian::Little, NO_LIMIT);
+
+    assert_eq!(rows.stopped, None);
+    assert_eq!(tags_of(&rows, "a.c"), [[Tag::FilePath]]);
+    assert_eq!(tags_of(&rows, "b.h"), [[Tag::FilePath]]);
+    assert_eq!(rows.strings.len(), 2);
+}
+
+#[test]
+fn test_read_sections_reports_damage_for_a_directory_index_past_the_list_and_keeps_the_name() {
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: line table
+    let line = line_table(4, b"\x01\x01\x01\0\x01\x01\0a.h\0\x02\0\0\0"); // no directories; a.h in directory 2
+
+    let rows = read_units(
+        &abbrev,
+        &[&[1, 0, 0, 0, 0]],
+        (".debug_line", &line),
+        NO_LIMIT,
+    );
+
+    assert_eq!(rows.stopped, Some(StopReason::Damage));
+    assert_eq!(tags_of(&rows, "a.h"), [[Tag::FilePath]]);
+}
+
+#[test]
+fn test_read_sections_charges_a_line_table_string_that_no_file_uses() {
+    // One 80,000-byte directory, with and without its terminator, and no
+    // files: every unit that names the table scans all of it.
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: line table
+    for end in [&[0, 0, 0][..], &[]] {
+        let fields = [&[1, 1, 1, 0, 1, 1][..], &[b'd'; 80_000], end].concat();
+        let line = line_table(4, &fields);
+
+        let stopped = stop_reason_for(&abbrev, &[1, 0, 0, 0, 0], (".debug_line", &line));
+
+        assert_eq!(stopped, Some(StopReason::Budget));
+    }
+}
+
+#[test]
 fn test_read_sections_accepts_an_abbreviation_table_without_its_closing_zero() {
     let abbrev = [1, 0x11, 0, 0x25, 0x08, 0, 0]; // compile unit: producer (inline)
     let unit: &[u8] = b"\x01cc 1.0\0";

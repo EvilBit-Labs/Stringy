@@ -31,7 +31,7 @@ Used primarily on Linux and other Unix-like systems.
 When an ELF executable or shared object still has its `.debug_*` sections, Stringy parses them instead of scanning their bytes and reports:
 
 - the compiler identification, the build directory and each compilation unit's name (tag `build-info`)
-- every source file in the line tables (tag `filepath`)
+- every source file the line-table headers list (tag `filepath`)
 - the names of functions, variables, structures, classes, unions and enumerations (tag `debug-symbol`)
 
 DWARF versions 2 to 5 are read. These rows have source `DebugInfo`, section `.debug_info` and offset 0, unless the same text was also found elsewhere, in which case the two merge into one row.
@@ -42,6 +42,7 @@ Not read, with no rows and no warning:
 - compressed debug sections (`SHF_COMPRESSED`, `.zdebug_*`)
 - debug info kept in a separate file (`.dwo`, debuglink, build-id stores)
 - strings a `dwz`-processed file keeps in its supplementary file
+- source files defined inside a line program (`DW_LNE_define_file`, DWARF 2 to 4), which current compilers do not emit
 - `.debug_types`
 - DWARF in Mach-O and PE files
 

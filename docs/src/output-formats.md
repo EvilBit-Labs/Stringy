@@ -143,7 +143,7 @@ rule binary_strings {
 - **Long string handling**: Strings over 200 characters are replaced with `// skipped (length > 200 chars): N` (where N is the character count)
 - **Modifiers**: Appropriate `ascii`/`wide` modifiers based on encoding
 
-An ELF file with debug info adds every function, variable and type name to the rule, which is rarely wanted in a signature. Pass `--skip-dwarf` to leave debug info out. `--no-tags debug-symbol` is not a substitute: a name that is also an import, an export or a data string is one merged row, and that filter removes it too.
+An ELF file with debug info can add thousands of function, variable and type names to the rule, which is rarely wanted in a signature. Pass `--skip-dwarf` to leave debug info out. `--no-tags debug-symbol` is not a substitute: a name that is also an import, an export or a data string is one merged row, and that filter removes it too.
 
 ## Score Behavior
 

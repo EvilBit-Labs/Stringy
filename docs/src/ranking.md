@@ -56,7 +56,7 @@ Rows read from ELF debug info come from a low-weight section, so on their own th
 
 A source path that is not a unit's main file carries only `filepath` and ranks with the low rows.
 
-When the same text is also found elsewhere in the file, the rows merge and the merged row keeps the higher-weight section and every tag. `main` in an export table stays one row and gains `debug-symbol`.
+When the same text is also found elsewhere in the file, the rows merge. The merged row keeps the section of the copy found first, which is the byte-scanned one because debug info rows are added last, and it keeps every tag. `main` in an export table stays one row and gains `debug-symbol`.
 
 ### Referenced Strings
 
