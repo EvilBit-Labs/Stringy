@@ -62,9 +62,10 @@ use crate::types::{FoundString, SectionInfo, SectionType, Tag};
 const REFERENCED_BOOST: i32 = 50;
 
 /// Score added to a build fact (`Tag::BuildInfo`). It is larger than the best
-/// data-section base score (100 x 10.0) so that the few rows naming the
-/// compiler, build directory, and main source files rank above program
-/// strings even though they come from a low-weight debug section.
+/// data-section base score (100 x 10.0), so the few rows naming the compiler,
+/// build directory, and main source files rank at or near the top even though
+/// they come from a low-weight debug section. A data-section row with several
+/// boosted tags can still score higher.
 const BUILD_INFO_BOOST: i32 = 1100;
 
 /// Configuration for the `RankingEngine` scoring algorithm.

@@ -62,9 +62,9 @@ fn rows_with_text<'a>(rows: &'a [Value], text: &str) -> Vec<&'a Value> {
     rows.iter().filter(|row| row["text"] == text).collect()
 }
 
-/// The compiler's working directory: the only absolute path that is a build
-/// fact and not a source file.
-fn is_build_directory(row: &Value) -> bool {
+/// An absolute path that is a build fact: the build directory or a unit's
+/// main source file. The reader's unit tests pin each kind by exact text.
+fn is_absolute_build_path(row: &Value) -> bool {
     let text = row["text"].as_str().unwrap_or_default();
     has_tag(row, "build-info") && has_tag(row, "filepath") && text.starts_with('/')
 }
@@ -84,6 +84,10 @@ fn test_elf_debug_info_reaches_default_json_output() {
         assert!(
             has_tag(source[0], "build-info") && has_tag(source[0], "filepath"),
             "{fixture}"
+        );
+        assert_ne!(
+            source[0]["offset"], 0,
+            "{fixture}: the copy scanned from .rodata must keep its offset"
         );
         assert!(!stderr.contains("Warning:"), "{fixture}: {stderr}");
     }
@@ -109,7 +113,7 @@ fn test_top_rows_hold_the_build_facts_and_few_symbol_names() {
                 .as_str()
                 .is_some_and(|text| text.starts_with("clang version"))
     }));
-    assert!(rows.iter().any(is_build_directory));
+    assert!(rows.iter().any(is_absolute_build_path));
     assert!(rows_with_text(&rows, MAIN_SOURCE).len() == 1);
     let symbol_names = rows
         .iter()
@@ -157,7 +161,7 @@ fn test_only_tags_and_no_tags_filter_on_the_new_tags() {
 
     let paths = json_rows(&[ELF, "--json", "--only-tags", "filepath"]);
     assert_eq!(rows_with_text(&paths, MAIN_SOURCE).len(), 1);
-    assert!(paths.iter().any(is_build_directory));
+    assert!(paths.iter().any(is_absolute_build_path));
 
     let without_symbols = json_rows(&[ELF, "--json", "--no-tags", "debug-symbol"]);
     assert!(
@@ -181,8 +185,8 @@ fn test_raw_mode_lists_debug_info_rows_untagged_and_unscored() {
     assert_eq!(row["tags"].as_array().map(Vec::len), Some(0));
 }
 
-#[test]
-fn test_damaged_debug_info_warns_once_and_keeps_other_strings() {
+/// A copy of the ELF fixture with the middle third of `.debug_info` overwritten.
+fn damaged_elf() -> tempfile::NamedTempFile {
     let mut data = std::fs::read(ELF).expect("fixture must exist");
     let (start, size) = {
         let elf = Elf::parse(&data).expect("fixture must parse");
@@ -198,6 +202,12 @@ fn test_damaged_debug_info_warns_once_and_keeps_other_strings() {
     data[start + size / 3..start + 2 * size / 3].fill(0xff);
     let file = tempfile::NamedTempFile::new().expect("temp file");
     std::fs::write(file.path(), &data).expect("write damaged fixture");
+    file
+}
+
+#[test]
+fn test_damaged_debug_info_warns_once_and_keeps_other_strings() {
+    let file = damaged_elf();
 
     let (rows, stderr) = run(&[file.path().to_str().expect("UTF-8 temp path"), "--json"]);
 
@@ -240,4 +250,37 @@ fn test_a_limit_below_the_debug_info_size_keeps_only_the_rows_read_before_it() {
         limited < unlimited,
         "{limited} rows under the limit, {unlimited} without"
     );
+}
+
+#[test]
+fn test_skip_dwarf_reads_no_debug_info_even_when_it_is_damaged() {
+    let file = damaged_elf();
+    let path = file.path().to_str().expect("UTF-8 temp path");
+
+    let (rows, stderr) = run(&[path, "--json", "--skip-dwarf"]);
+
+    assert!(!stderr.contains("Warning:"), "{stderr}");
+    assert!(!rows.iter().any(is_dwarf_row));
+}
+
+/// `--min-len` is applied again by the pipeline filter, so the extraction
+/// stage is checked through the library.
+#[test]
+fn test_min_length_applies_to_debug_info_rows_at_extraction() {
+    let data = std::fs::read(ELF).expect("fixture must exist");
+    let container = ElfParser::new().parse(&data).expect("fixture must parse");
+
+    let strings = BasicExtractor::new()
+        .extract(
+            &data,
+            &container,
+            &ExtractionConfig::default().with_min_length(8),
+        )
+        .expect("extraction should succeed");
+
+    let mut from_debug_info = strings
+        .iter()
+        .filter(|s| s.source == StringSource::DebugInfo);
+    assert!(from_debug_info.clone().count() > 0);
+    assert!(from_debug_info.all(|s| s.text.len() >= 8));
 }

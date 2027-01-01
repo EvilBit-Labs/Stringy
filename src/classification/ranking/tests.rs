@@ -83,7 +83,7 @@ fn debug_and_rodata_sections() -> (SectionInfo, SectionInfo) {
 }
 
 #[test]
-fn test_calculate_score_build_info_outranks_best_data_row() {
+fn test_calculate_score_build_info_outranks_a_referenced_url_in_rodata() {
     let engine = RankingEngine::new(false);
     let (debug, rodata) = debug_and_rodata_sections();
 

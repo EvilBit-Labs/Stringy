@@ -166,6 +166,21 @@ struct Cli {
 }
 
 impl Cli {
+    /// Extraction settings from `--min-len`, `--skip-dwarf` and `--max-dwarf-size`.
+    fn extraction_config(&self) -> ExtractionConfig {
+        let config = ExtractionConfig::default().with_read_dwarf(!self.skip_dwarf);
+        let config = match self.min_len {
+            Some(n) => config.with_min_length(n),
+            None => config,
+        };
+        match self.max_dwarf_size {
+            Some(megabytes) => {
+                config.with_max_dwarf_bytes(megabytes.saturating_mul(BYTES_PER_MEGABYTE))
+            }
+            None => config,
+        }
+    }
+
     /// Effective include-tag set: explicit `--only-tags` plus the convenience
     /// flags (`--imports` / `--exports` / `--symbols`). The convenience flags
     /// conflict with `--only-tags` at parse time, so the set is populated by
@@ -226,17 +241,7 @@ fn run(cli: &Cli) -> Result<(), StringyError> {
     };
 
     // -- Extraction config --
-    let extraction_config = ExtractionConfig::default().with_read_dwarf(!cli.skip_dwarf);
-    let extraction_config = match cli.min_len {
-        Some(n) => extraction_config.with_min_length(n),
-        None => extraction_config,
-    };
-    let extraction_config = match cli.max_dwarf_size {
-        Some(megabytes) => {
-            extraction_config.with_max_dwarf_bytes(megabytes.saturating_mul(BYTES_PER_MEGABYTE))
-        }
-        None => extraction_config,
-    };
+    let extraction_config = cli.extraction_config();
     extraction_config.validate()?;
 
     // -- Filter config --
@@ -364,6 +369,18 @@ mod tests {
             cli.resolved_include_tags(),
             vec![Tag::Import, Tag::Export, Tag::DemangledSymbol]
         );
+    }
+
+    #[test]
+    fn test_extraction_config_carries_the_dwarf_flags() {
+        let default = Cli::parse_from(["stringy", "f"]).extraction_config();
+        assert!(default.read_dwarf);
+        assert_eq!(default.max_dwarf_bytes, 100 * 1024 * 1024);
+
+        let cli = Cli::parse_from(["stringy", "f", "--skip-dwarf", "--max-dwarf-size", "3"]);
+        let config = cli.extraction_config();
+        assert!(!config.read_dwarf);
+        assert_eq!(config.max_dwarf_bytes, 3 * 1024 * 1024);
     }
 
     #[test]

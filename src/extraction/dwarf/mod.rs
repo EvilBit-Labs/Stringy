@@ -96,13 +96,9 @@ fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian)> {
         let Some(name) = elf.shdr_strtab.get_at(header.sh_name) else {
             continue;
         };
-        if !name.starts_with(".debug_") || header.sh_type == SHT_NOBITS {
-            continue;
-        }
-        if header.sh_flags & u64::from(SHF_COMPRESSED) != 0 {
-            if name == DEBUG_INFO {
-                return None;
-            }
+        // A compressed section is treated as absent; gimli does not decompress.
+        let is_compressed = header.sh_flags & u64::from(SHF_COMPRESSED) != 0;
+        if !name.starts_with(".debug_") || header.sh_type == SHT_NOBITS || is_compressed {
             continue;
         }
         let bytes = usize::try_from(header.sh_offset)
@@ -214,7 +210,15 @@ fn read_unit<'a>(
 ) -> Result<(), StopReason> {
     out.charge(header.length_including_self())?;
     charge_abbreviations(dwarf, &header, out)?;
-    let unit = dwarf.unit(header)?;
+    let unit = match dwarf.unit(header) {
+        Ok(unit) => unit,
+        Err(_) => {
+            // gimli parses the unit's line-table header before it can fail,
+            // so a unit that cannot be set up is charged the most that costs.
+            out.charge(dwarf.debug_line.reader().len())?;
+            return Err(StopReason::Damage);
+        }
+    };
 
     if let Some(name) = unit.name {
         let is_path = name.slice().iter().any(|b| matches!(b, b'/' | b'\\'));

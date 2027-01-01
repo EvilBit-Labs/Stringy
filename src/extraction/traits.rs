@@ -89,7 +89,7 @@ pub struct ExtractionConfig {
 }
 
 /// Default limit on the work done reading DWARF debug info.
-pub const DEFAULT_MAX_DWARF_BYTES: usize = 100 * 1024 * 1024;
+const DEFAULT_MAX_DWARF_BYTES: usize = 100 * 1024 * 1024;
 
 impl Default for ExtractionConfig {
     fn default() -> Self {

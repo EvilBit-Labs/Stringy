@@ -162,7 +162,7 @@ mod tests {
         }
 
         #[test]
-        fn test_format_tags_shows_unboosted_debug_symbol() {
+        fn test_format_tags_renders_the_debug_info_tags() {
             assert_eq!(format_tags(&[Tag::DebugSymbol]), "debug-symbol");
             assert_eq!(format_tags(&[Tag::BuildInfo, Tag::FilePath]), "build-info");
         }

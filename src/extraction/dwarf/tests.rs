@@ -149,14 +149,22 @@ const ROOT_WITH_CHILDREN: [u8; 5] = [1, 0x11, 1, 0, 0]; // 1: compile unit, no a
 const NAMED_VARIABLE: [u8; 7] = [2, 0x34, 0, 0x03, 0x0e, 0, 0]; // 2: variable, name (strp)
 const EXTERNAL_FLAG: [u8; 2] = [0x3f, 0x19]; // external, flag_present: no bytes in the entry
 
-/// Reads one DWARF 4 unit made of `entries`, under the small limit.
-fn stop_reason_for(abbrev: &[u8], entries: &[u8], other: (&str, &[u8])) -> Option<StopReason> {
-    let mut body = vec![4, 0, 0, 0, 0, 0, 8]; // version, abbreviation offset, address size
-    body.extend(entries);
-    let mut info = u32::try_from(body.len()).unwrap().to_le_bytes().to_vec();
-    info.extend(body);
+/// Reads DWARF 4 units, each given as its entry bytes.
+fn read_units(abbrev: &[u8], units: &[&[u8]], other: (&str, &[u8]), budget: usize) -> DwarfStrings {
+    let mut info = Vec::new();
+    for entries in units {
+        let mut body = vec![4, 0, 0, 0, 0, 0, 8]; // version, abbreviation offset, address size
+        body.extend(*entries);
+        info.extend(u32::try_from(body.len()).unwrap().to_le_bytes());
+        info.extend(body);
+    }
     let sections = Sections::from([(".debug_abbrev", abbrev), (".debug_info", &info), other]);
-    read_sections(&sections, RunTimeEndian::Little, SMALL_LIMIT).stopped
+    read_sections(&sections, RunTimeEndian::Little, budget)
+}
+
+/// Reads one unit made of `entries`, under the small limit.
+fn stop_reason_for(abbrev: &[u8], entries: &[u8], other: (&str, &[u8])) -> Option<StopReason> {
+    read_units(abbrev, &[entries], other, SMALL_LIMIT).stopped
 }
 
 #[test]
@@ -174,7 +182,7 @@ fn test_read_sections_charges_every_resolved_string_to_the_budget() {
 
 #[test]
 fn test_read_sections_charges_the_abbreviation_table_to_the_budget() {
-    // One declaration with 40,000 attributes: an 80 KiB table for a two-byte unit.
+    // One declaration with 40,000 attributes: an 80,000-byte table for a 13-byte unit.
     let abbrev = [&[1, 0x11, 0][..], &EXTERNAL_FLAG.repeat(40_000), &[0, 0, 0]].concat();
 
     let stopped = stop_reason_for(&abbrev, &[1, 0], (".debug_str", &[]));
@@ -208,7 +216,7 @@ fn test_read_sections_charges_the_length_of_each_unit_to_the_budget() {
 #[test]
 fn test_read_sections_charges_the_line_table_header_to_the_budget() {
     // The unit names a DWARF 4 line table whose header lists 20,000 include
-    // directories (80 KiB) and no files, so no row is emitted for it.
+    // directories (80,000 bytes) and no files, so no row is emitted for it.
     let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: stmt_list (sec_offset)
     let mut fields = vec![1, 1, 1, 0, 1, 1]; // instruction and line settings, opcode base 1
     fields.extend(b"dir\0".repeat(20_000));
@@ -232,4 +240,102 @@ fn test_stop_reason_warning_names_the_cause_and_the_flag_that_raises_the_limit()
     assert!(budget.starts_with("Warning: DWARF debug info") && budget.contains("--max-dwarf-size"));
     assert!(damage.starts_with("Warning: malformed DWARF debug info"));
     assert!(!damage.contains("--max-dwarf-size"));
+}
+
+#[test]
+fn test_read_sections_charges_a_line_table_that_fails_to_parse() {
+    // The same 80,000-byte directory list, but it never ends, so gimli reads
+    // all of it and then rejects the unit.
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: stmt_list (sec_offset)
+    let mut fields = vec![1, 1, 1, 0, 1, 1];
+    fields.extend(b"dir\0".repeat(20_000));
+    let mut header = vec![4, 0];
+    header.extend(u32::try_from(fields.len()).unwrap().to_le_bytes());
+    header.extend(fields);
+    let mut line = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
+    line.extend(header);
+
+    let stopped = stop_reason_for(&abbrev, &[1, 0, 0, 0, 0], (".debug_line", &line));
+
+    assert_eq!(stopped, Some(StopReason::Budget));
+}
+
+#[test]
+fn test_read_sections_tags_each_kind_of_row_and_reads_past_a_damaged_unit() {
+    // 1: compile unit with producer, name and build directory as inline strings.
+    let mut abbrev = vec![1, 0x11, 1, 0x25, 0x08, 0x03, 0x08, 0x1b, 0x08, 0, 0];
+    // 2-5: structure, class, union, enumeration. 6: function. 7: variable.
+    // 8: base type, which is not reported. Each has an inline name.
+    for (code, tag) in [
+        (2, 0x13),
+        (3, 0x02),
+        (4, 0x17),
+        (5, 0x04),
+        (6, 0x2e),
+        (7, 0x34),
+        (8, 0x24),
+    ] {
+        abbrev.extend([code, tag, 0, 0x03, 0x08, 0, 0]);
+    }
+    abbrev.push(0);
+    let damaged = [9]; // an abbreviation code the table does not declare
+    let good = b"\x01cc 1.0\0src/a.c\0/build\0\x02Widget\0\x03Gadget\0\x04Either\0\x05Color\0\
+                 \x06run\0\x07count\0\x07 \0\x08int\0\0";
+
+    let rows = read_units(&abbrev, &[&damaged, good], (".debug_str", &[]), NO_LIMIT);
+
+    assert_eq!(rows.stopped, Some(StopReason::Damage));
+    assert_eq!(tags_of(&rows, "cc 1.0"), [[Tag::BuildInfo]]);
+    for path in ["src/a.c", "/build"] {
+        assert_eq!(
+            tags_of(&rows, path),
+            [[Tag::BuildInfo, Tag::FilePath]],
+            "{path}"
+        );
+    }
+    for name in ["Widget", "Gadget", "Either", "Color", "run", "count"] {
+        assert_eq!(tags_of(&rows, name), [[Tag::DebugSymbol]], "{name}");
+    }
+    assert_eq!(
+        rows.strings.len(),
+        9,
+        "the base type and the blank name are not rows"
+    );
+}
+
+#[test]
+fn test_extract_dwarf_strings_joins_a_source_file_to_its_directory() {
+    let rows = extract_dwarf_strings(&read_fixture("test_binary_elf"), NO_LIMIT);
+
+    assert!(rows.strings.iter().any(|s| {
+        s.text.starts_with('/')
+            && s.text.ends_with("/compiler_rt/absvdi2.zig")
+            && s.tags == [Tag::FilePath]
+    }));
+}
+
+#[test]
+fn test_extract_dwarf_strings_skips_relocatable_objects_and_compressed_debug_info() {
+    let data = read_fixture("test_binary_elf");
+    let flags_at = {
+        let elf = Elf::parse(&data).expect("fixture must parse");
+        let index = elf
+            .section_headers
+            .iter()
+            .position(|header| elf.shdr_strtab.get_at(header.sh_name) == Some(DEBUG_INFO))
+            .expect("fixture must have .debug_info");
+        // sh_flags is 8 bytes into a 64-bit section header.
+        elf.header.e_shoff as usize + index * usize::from(elf.header.e_shentsize) + 8
+    };
+    let mut relocatable = data.clone();
+    relocatable[16..18].copy_from_slice(&ET_REL.to_le_bytes()); // e_type
+    let mut compressed = data;
+    compressed[flags_at..flags_at + 8].copy_from_slice(&u64::from(SHF_COMPRESSED).to_le_bytes());
+
+    for (case, data) in [("relocatable", relocatable), ("compressed", compressed)] {
+        let rows = extract_dwarf_strings(&data, NO_LIMIT);
+
+        assert!(rows.strings.is_empty(), "{case}");
+        assert_eq!(rows.stopped, None, "{case}");
+    }
 }
