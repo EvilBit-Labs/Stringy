@@ -81,7 +81,7 @@ type Value<'a> = AttributeValue<Slice<'a>>;
 /// Reads the DWARF strings of an ELF file, doing at most `budget` bytes of work.
 ///
 /// Returns nothing, and no stop reason, for input that is not ELF, is a
-/// relocatable object, has no `.debug_info`, or keeps it compressed.
+/// relocatable object, has no `.debug_info`, or compresses a debug section.
 pub(crate) fn extract_dwarf_strings(data: &[u8], budget: usize) -> DwarfStrings {
     let Some((sections, endian, is_cut)) = debug_sections(data) else {
         return DwarfStrings::default();
@@ -106,10 +106,13 @@ fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian, bool)> {
         let Some(name) = elf.shdr_strtab.get_at(header.sh_name) else {
             continue;
         };
-        // A compressed section is treated as absent; gimli does not decompress.
-        let is_compressed = header.sh_flags & u64::from(SHF_COMPRESSED) != 0;
-        if !name.starts_with(".debug_") || header.sh_type == SHT_NOBITS || is_compressed {
+        if !name.starts_with(".debug_") || header.sh_type == SHT_NOBITS {
             continue;
+        }
+        // gimli does not decompress, and reading the rest without one
+        // compressed section would report sound debug info as damaged.
+        if header.sh_flags & u64::from(SHF_COMPRESSED) != 0 {
+            return None;
         }
         // goblin checks the bounds of string and relocation tables only.
         let rest = usize::try_from(header.sh_offset)
@@ -138,17 +141,7 @@ fn read_sections(sections: &Sections<'_>, endian: RunTimeEndian, budget: usize) 
         ..Collector::default()
     };
     let section = |id: SectionId| {
-        let mut bytes = sections.get(id.name()).copied().unwrap_or_default();
-        if matches!(id, SectionId::DebugStr | SectionId::DebugLineStr) {
-            // A string with no terminator is scanned to the end of the section
-            // before it fails, once per reference. Without the tail, it fails at once.
-            let terminated = bytes
-                .iter()
-                .rposition(|byte| *byte == 0)
-                .map_or(0, |i| i + 1);
-            out.is_damaged |= terminated != bytes.len();
-            bytes = bytes.get(..terminated).unwrap_or_default();
-        }
+        let bytes = sections.get(id.name()).copied().unwrap_or_default();
         Ok::<_, Infallible>(EndianSlice::new(bytes, endian))
     };
     let Ok(dwarf) = Dwarf::load(section);
@@ -242,26 +235,38 @@ impl<'a> UnitStrings<'_, 'a> {
     /// is not a string this file holds; a string that cannot be read is damage.
     fn text(&self, out: &mut Collector, value: Value<'a>) -> Result<Option<&'a [u8]>, StopReason> {
         let dwarf = self.dwarf;
-        let read = (|| {
-            Ok(Some(match value {
-                AttributeValue::String(text) => text,
-                AttributeValue::DebugStrRef(offset) => dwarf.debug_str.get_str(offset)?,
-                AttributeValue::DebugLineStrRef(offset) => dwarf.debug_line_str.get_str(offset)?,
-                AttributeValue::DebugStrOffsetsIndex(index) => {
-                    let offsets = &dwarf.debug_str_offsets;
-                    let offset = offsets.get_str_offset(self.format, self.offsets_base, index)?;
-                    dwarf.debug_str.get_str(offset)?
+        let (section, offset) = match value {
+            AttributeValue::String(text) => {
+                out.charge(text.len())?;
+                return Ok(Some(text.slice()));
+            }
+            AttributeValue::DebugStrRef(offset) => (dwarf.debug_str.reader(), offset.0),
+            AttributeValue::DebugLineStrRef(offset) => (dwarf.debug_line_str.reader(), offset.0),
+            AttributeValue::DebugStrOffsetsIndex(index) => {
+                let offsets = &dwarf.debug_str_offsets;
+                let offset = offsets.get_str_offset(self.format, self.offsets_base, index);
+                match out.tolerate(offset.map(Some).map_err(StopReason::from))? {
+                    Some(offset) => (dwarf.debug_str.reader(), offset.0),
+                    None => return Ok(None),
                 }
-                // DebugStrRefSup names a supplementary (dwz) file, which is not read.
-                _ => return Ok(None),
-            }))
-        })();
-        let Some(text) = out.tolerate(read)? else {
+            }
+            // DebugStrRefSup names a supplementary (dwz) file, which is not read.
+            _ => return Ok(None),
+        };
+        // gimli's own lookup scans to the terminator, or to the end of the
+        // section, before the caller can charge it. This scan looks one byte
+        // past the budget at most, so a scan the budget cut short fails its
+        // charge, and a scan that finds no terminator is charged too.
+        let rest = section.slice().get(offset..).unwrap_or_default();
+        let window = rest.get(..out.budget.saturating_add(1)).unwrap_or(rest);
+        let Some(length) = window.iter().position(|byte| *byte == 0) else {
+            out.charge(window.len())?;
+            out.is_damaged = true;
             return Ok(None);
         };
         // Charged before it is decoded: many entries can name one long string.
-        out.charge(text.len())?;
-        Ok(Some(text.slice()))
+        out.charge(length)?;
+        Ok(rest.get(..length))
     }
 
     fn emit(&self, out: &mut Collector, tags: &[Tag], value: Value<'a>) -> Result<(), StopReason> {
@@ -376,11 +381,19 @@ fn charge_abbreviations<'a>(
 ) -> Result<(), StopReason> {
     let mut table = *dwarf.debug_abbrev.reader();
     table.skip(header.debug_abbrev_offset().0)?;
+    // The scan looks no further than the budget allows.
+    let is_cut = table.len() > out.budget;
+    if is_cut {
+        table.truncate(out.budget)?;
+    }
     let start = table.len();
     let scanned = scan_abbreviations(&mut table);
     // Charged even when the table is cut short: every unit that names it
     // would otherwise scan it again for free.
     out.charge(start.saturating_sub(table.len()))?;
+    if is_cut && (scanned.is_err() || table.is_empty()) {
+        return Err(StopReason::Budget);
+    }
     Ok(scanned?)
 }
 

@@ -327,16 +327,26 @@ pub(super) fn section_header_at(data: &[u8], name: &str) -> usize {
 }
 
 #[test]
-fn test_extract_dwarf_strings_skips_relocatable_objects_and_compressed_debug_info() {
+fn test_extract_dwarf_strings_skips_relocatable_objects_and_compressed_debug_sections() {
     let data = read_fixture("test_binary_elf");
     // sh_flags is 8 bytes into a 64-bit section header.
     let flags_at = section_header_at(&data, DEBUG_INFO) + 8;
     let mut relocatable = data.clone();
     relocatable[16..18].copy_from_slice(&ET_REL.to_le_bytes()); // e_type
-    let mut compressed = data;
+    let mut compressed = data.clone();
     compressed[flags_at..flags_at + 8].copy_from_slice(&u64::from(SHF_COMPRESSED).to_le_bytes());
+    // A compressed section the reader depends on, beside plain `.debug_info`.
+    let flags_at = section_header_at(&data, ".debug_str") + 8;
+    let mut compressed_strings = data;
+    compressed_strings[flags_at..flags_at + 8]
+        .copy_from_slice(&u64::from(SHF_COMPRESSED).to_le_bytes());
 
-    for (case, data) in [("relocatable", relocatable), ("compressed", compressed)] {
+    let cases = [
+        ("relocatable", relocatable),
+        ("compressed", compressed),
+        ("compressed strings", compressed_strings),
+    ];
+    for (case, data) in cases {
         let rows = extract_dwarf_strings(&data, NO_LIMIT);
 
         assert!(rows.strings.is_empty(), "{case}");

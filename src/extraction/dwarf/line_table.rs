@@ -94,7 +94,7 @@ fn emit_path<'a>(
     // prepended, so paths read as the compiler was given them.
     let index = usize::try_from(directory)
         .ok()
-        .filter(|index| *index != 0 && !name.starts_with(b"/"));
+        .filter(|index| *index != 0 && !is_absolute(name));
     let directory = index.and_then(|index| directories.get(index));
     // An index past the list is damage; the name is still worth a row.
     out.is_damaged |= index.is_some() && directory.is_none();
@@ -106,6 +106,14 @@ fn emit_path<'a>(
         _ => out.emit(SOURCE_PATH, name),
     }
     Ok(())
+}
+
+/// Whether `name` is a POSIX, UNC or drive-letter absolute path.
+fn is_absolute(name: &[u8]) -> bool {
+    matches!(
+        name,
+        [b'/' | b'\\', ..] | [b'A'..=b'Z' | b'a'..=b'z', b':', ..]
+    )
 }
 
 /// The (content type, form) pairs that describe each entry of a version 5 list.

@@ -117,7 +117,7 @@ fn test_read_sections_reads_a_version_4_file_list() {
     let abbrev = [1, 0x11, 0, 0x03, 0x08, 0x10, 0x17, 0, 0, 0]; // name (inline), line table
     let mut fields = vec![1, 1, 1, 0, 1, 1];
     fields.extend(b"inc\0\0"); // one include directory
-    fields.extend(b"/abs.h\0\x01\0\0b.h\0\x01\0\0c.c\0\0\0\0\0");
+    fields.extend(b"/abs.h\0\x01\0\0C:/w.h\0\x01\0\0b.h\0\x01\0\0c.c\0\0\0\0\0");
     let line = line_table(4, &fields);
     let unit: &[u8] = b"\x01C:\\src\\c.c\0\0\0\0\0";
 
@@ -126,10 +126,10 @@ fn test_read_sections_reads_a_version_4_file_list() {
     assert_eq!(rows.stopped, None);
     let name = tags_of(&rows, "C:\\src\\c.c");
     assert_eq!(name, [[Tag::BuildInfo, Tag::FilePath]]);
-    for path in ["/abs.h", "inc/b.h", "c.c"] {
+    for path in ["/abs.h", "C:/w.h", "inc/b.h", "c.c"] {
         assert_eq!(tags_of(&rows, path), [[Tag::FilePath]], "{path}");
     }
-    assert_eq!(rows.strings.len(), 4);
+    assert_eq!(rows.strings.len(), 5);
 }
 
 #[test]
@@ -250,12 +250,30 @@ fn test_read_sections_reads_the_entries_of_a_unit_whose_line_table_is_damaged() 
 }
 
 #[test]
-fn test_read_sections_reports_damage_for_a_string_section_with_no_final_terminator() {
-    let abbrev = [1, 0x11, 0, 0, 0, 0]; // compile unit, no attributes
+fn test_read_sections_charges_a_string_that_has_no_terminator() {
+    let abbrev = [1, 0x11, 0, 0x25, 0x0e, 0, 0, 0]; // compile unit: producer (strp)
+    let unit = [1, 0, 0, 0, 0];
 
-    let rows = read_units(&abbrev, &[&[1]], (".debug_str", b"ok\0cut"), NO_LIMIT);
+    // A short one is damage; one longer than the limit stops the read there.
+    let short = read_units(&abbrev, &[&unit], (".debug_str", b"cut"), NO_LIMIT);
+    let long = stop_reason_for(&abbrev, &unit, (".debug_str", &[b'n'; 80_000]));
 
-    assert_eq!(rows.stopped, Some(StopReason::Damage));
+    assert_eq!(short.stopped, Some(StopReason::Damage));
+    assert!(short.strings.is_empty());
+    assert_eq!(long, Some(StopReason::Budget));
+}
+
+#[test]
+fn test_read_sections_looks_no_further_into_a_table_than_the_limit_allows() {
+    // A sound 80,000-byte abbreviation table: under the small limit the scan
+    // stops at the limit, and the stop is reported as the limit, not damage.
+    let mut abbrev = vec![1, 0x11, 0];
+    abbrev.extend([0x3f, 0x19].repeat(40_000));
+    abbrev.extend([0, 0, 0]);
+
+    let stopped = stop_reason_for(&abbrev, &[1], (".debug_str", &[]));
+
+    assert_eq!(stopped, Some(StopReason::Budget));
 }
 
 #[test]
