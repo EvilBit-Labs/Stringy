@@ -149,6 +149,8 @@ fn test_tag_from_str_all_variants() {
         ("network", Tag::Network),
         ("fileio", Tag::FileIO),
         ("entry-point", Tag::EntryPoint),
+        ("build-info", Tag::BuildInfo),
+        ("debug-symbol", Tag::DebugSymbol),
     ];
 
     for (input, expected) in cases {

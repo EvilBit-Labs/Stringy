@@ -182,6 +182,8 @@ mod tests {
             Tag::Network,
             Tag::FileIO,
             Tag::EntryPoint,
+            Tag::BuildInfo,
+            Tag::DebugSymbol,
         ];
         let strings = vec![make_string("tagged").with_tags(tags)];
         let output = format_json(&strings, &make_metadata(1)).expect("Formatting should succeed");
@@ -219,6 +221,8 @@ mod tests {
             "network",
             "fileio",
             "entry-point",
+            "build-info",
+            "debug-symbol",
         ];
 
         for name in expected {

@@ -291,7 +291,9 @@ fn cli_help_lists_all_canonical_tags() {
         .stdout(predicate::str::contains("crypto"))
         .stdout(predicate::str::contains("network"))
         .stdout(predicate::str::contains("fileio"))
-        .stdout(predicate::str::contains("entry-point"));
+        .stdout(predicate::str::contains("entry-point"))
+        .stdout(predicate::str::contains("build-info"))
+        .stdout(predicate::str::contains("debug-symbol"));
 }
 
 #[test]

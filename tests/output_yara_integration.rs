@@ -178,6 +178,8 @@ fn test_yara_all_tag_types() {
         make_string("network").with_tags(vec![Tag::Network]),
         make_string("fileio").with_tags(vec![Tag::FileIO]),
         make_string("entrypoint").with_tags(vec![Tag::EntryPoint]),
+        make_string("buildinfo").with_tags(vec![Tag::BuildInfo]),
+        make_string("debugsymbol").with_tags(vec![Tag::DebugSymbol]),
     ];
     let output = format_yara(&strings, &make_metadata("tags.exe", strings.len())).unwrap();
     assert_snapshot!(output);

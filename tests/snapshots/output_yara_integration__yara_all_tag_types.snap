@@ -39,9 +39,15 @@ rule tags_exe_strings {
     // tag: b64
     // score: 0
     $b64_1 = "b64" ascii
+    // tag: build-info
+    // score: 0
+    $build_info_1 = "buildinfo" ascii
     // tag: crypto
     // score: 0
     $crypto_1 = "crypto" ascii
+    // tag: debug-symbol
+    // score: 0
+    $debug_symbol_1 = "debugsymbol" ascii
     // tag: demangled
     // score: 0
     $demangled_1 = "demangled" ascii

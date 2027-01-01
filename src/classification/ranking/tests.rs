@@ -68,8 +68,44 @@ fn test_default_config_values() {
     assert_eq!(config.tag_boosts.get(&Tag::Network), Some(&45));
     assert_eq!(config.tag_boosts.get(&Tag::FileIO), Some(&35));
     assert_eq!(config.tag_boosts.get(&Tag::EntryPoint), Some(&40));
+    assert_eq!(config.tag_boosts.get(&Tag::BuildInfo), Some(&1100));
+    assert_eq!(config.tag_boosts.get(&Tag::DebugSymbol), None);
 
     assert_eq!(config.noise_penalty_multiplier, 100);
+}
+
+/// An ELF debug section and `.rodata`, with the weights the ELF parser gives.
+fn debug_and_rodata_sections() -> (SectionInfo, SectionInfo) {
+    (
+        SectionInfo::new(".debug_info".to_string(), 0, 0, SectionType::Debug, 2.0),
+        SectionInfo::new(".rodata".to_string(), 0, 0, SectionType::StringData, 10.0),
+    )
+}
+
+#[test]
+fn test_calculate_score_build_info_outranks_best_data_row() {
+    let engine = RankingEngine::new(false);
+    let (debug, rodata) = debug_and_rodata_sections();
+
+    let mut build_fact = make_found_string(vec![Tag::BuildInfo], 1.0);
+    let mut best_data = make_found_string(vec![Tag::Url, Tag::FilePath], 1.0).with_referenced(true);
+    engine.calculate_score(&mut build_fact, Some(&debug));
+    engine.calculate_score(&mut best_data, Some(&rodata));
+
+    assert!(build_fact.score > best_data.score);
+}
+
+#[test]
+fn test_calculate_score_debug_symbol_stays_below_untagged_data_row() {
+    let engine = RankingEngine::new(false);
+    let (debug, rodata) = debug_and_rodata_sections();
+
+    let mut name = make_found_string(vec![Tag::DebugSymbol, Tag::FilePath], 1.0);
+    let mut plain_data = make_found_string(vec![], 1.0);
+    engine.calculate_score(&mut name, Some(&debug));
+    engine.calculate_score(&mut plain_data, Some(&rodata));
+
+    assert!(name.score < plain_data.score);
 }
 
 #[test]
