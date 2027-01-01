@@ -112,7 +112,7 @@ fn emit_path<'a>(
 fn is_absolute(name: &[u8]) -> bool {
     matches!(
         name,
-        [b'/' | b'\\', ..] | [b'A'..=b'Z' | b'a'..=b'z', b':', ..]
+        [b'/' | b'\\', ..] | [b'A'..=b'Z' | b'a'..=b'z', b':', b'/' | b'\\', ..]
     )
 }
 

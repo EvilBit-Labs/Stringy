@@ -117,7 +117,7 @@ fn test_read_sections_reads_a_version_4_file_list() {
     let abbrev = [1, 0x11, 0, 0x03, 0x08, 0x10, 0x17, 0, 0, 0]; // name (inline), line table
     let mut fields = vec![1, 1, 1, 0, 1, 1];
     fields.extend(b"inc\0\0"); // one include directory
-    fields.extend(b"/abs.h\0\x01\0\0C:/w.h\0\x01\0\0b.h\0\x01\0\0c.c\0\0\0\0\0");
+    fields.extend(b"/abs.h\0\x01\0\0C:/w.h\0\x01\0\0a:b.h\0\x01\0\0b.h\0\x01\0\0c.c\0\0\0\0\0");
     let line = line_table(4, &fields);
     let unit: &[u8] = b"\x01C:\\src\\c.c\0\0\0\0\0";
 
@@ -126,10 +126,10 @@ fn test_read_sections_reads_a_version_4_file_list() {
     assert_eq!(rows.stopped, None);
     let name = tags_of(&rows, "C:\\src\\c.c");
     assert_eq!(name, [[Tag::BuildInfo, Tag::FilePath]]);
-    for path in ["/abs.h", "C:/w.h", "inc/b.h", "c.c"] {
+    for path in ["/abs.h", "C:/w.h", "inc/a:b.h", "inc/b.h", "c.c"] {
         assert_eq!(tags_of(&rows, path), [[Tag::FilePath]], "{path}");
     }
-    assert_eq!(rows.strings.len(), 5);
+    assert_eq!(rows.strings.len(), 6);
 }
 
 #[test]
