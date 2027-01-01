@@ -32,6 +32,7 @@ clap           = { version = "4.6.10", features = ["derive"] }
 cpp_demangle   = "0.6.0"
 entropy        = "0.4.3"
 fARM64         = { version = "0.1.0", default-features = false, optional = true }
+gimli          = { version = "0.34.1", default-features = false, features = ["read"] }
 goblin         = "0.10.7"
 iced-x86       = { version = "1.22.0", default-features = false, features = ["std", "decoder"], optional = true }
 indicatif      = "0.18.4"

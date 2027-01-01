@@ -322,3 +322,39 @@ fn cli_only_tags_filter_excludes_untagged() {
         );
     }
 }
+
+#[test]
+fn cli_max_dwarf_size_rejects_zero_and_non_numbers() {
+    for value in ["0", "abc"] {
+        stringy()
+            .args(["tests/fixtures/test_binary_elf", "--max-dwarf-size", value])
+            .assert()
+            .failure()
+            .code(2);
+    }
+}
+
+#[test]
+fn cli_dwarf_flags_combine_with_each_other_and_with_raw() {
+    for flags in [
+        &["--skip-dwarf", "--max-dwarf-size", "5"][..],
+        &["--raw", "--skip-dwarf"],
+        &["--raw", "--max-dwarf-size", "1"],
+    ] {
+        stringy()
+            .arg("tests/fixtures/test_binary_elf")
+            .args(flags)
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn cli_help_shows_the_dwarf_flags() {
+    stringy()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--skip-dwarf"))
+        .stdout(predicate::str::contains("--max-dwarf-size <MB>"));
+}

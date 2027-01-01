@@ -33,6 +33,8 @@ enum CliEncoding {
     Utf16Be,
 }
 
+const BYTES_PER_MEGABYTE: usize = 1024 * 1024;
+
 /// Parse a positive usize (>= 1) from a CLI argument.
 fn parse_positive_usize(s: &str) -> Result<usize, String> {
     let value: usize = s
@@ -153,6 +155,14 @@ struct Cli {
     /// Include debug metadata in output (extraction source, section info, weights)
     #[arg(long, conflicts_with = "raw")]
     debug: bool,
+
+    /// Do not read DWARF debug info (compiler, source files, symbol names) from ELF files
+    #[arg(long)]
+    skip_dwarf: bool,
+
+    /// Stop reading DWARF debug info after about this many megabytes [default: 100]
+    #[arg(long = "max-dwarf-size", value_name = "MB", value_parser = parse_positive_usize)]
+    max_dwarf_size: Option<usize>,
 }
 
 impl Cli {
@@ -216,15 +226,18 @@ fn run(cli: &Cli) -> Result<(), StringyError> {
     };
 
     // -- Extraction config --
-    let extraction_config = if let Some(n) = cli.min_len {
-        let config = ExtractionConfig::default().with_min_length(n);
-        config.validate()?;
-        config
-    } else {
-        let config = ExtractionConfig::default();
-        config.validate()?;
-        config
+    let extraction_config = ExtractionConfig::default().with_read_dwarf(!cli.skip_dwarf);
+    let extraction_config = match cli.min_len {
+        Some(n) => extraction_config.with_min_length(n),
+        None => extraction_config,
     };
+    let extraction_config = match cli.max_dwarf_size {
+        Some(megabytes) => {
+            extraction_config.with_max_dwarf_bytes(megabytes.saturating_mul(BYTES_PER_MEGABYTE))
+        }
+        None => extraction_config,
+    };
+    extraction_config.validate()?;
 
     // -- Filter config --
     let mut filter_config = FilterConfig::new();
