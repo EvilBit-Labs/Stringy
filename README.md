@@ -57,6 +57,10 @@ stringy --json target_binary | jq 'select(.tags | index("Url"))'
 # Raw extraction (no classification or ranking)
 stringy --raw target_binary
 
+# ELF debug info: list the build facts, or leave debug info out
+stringy --only-tags build-info target_binary
+stringy --skip-dwarf target_binary
+
 # Debug and summary modes
 stringy --debug target_binary
 stringy --summary target_binary
@@ -105,6 +109,7 @@ Error: %s at line %d                     | fmt        |    78 | .rdata
 - **Semantic classification**: URLs, domains, IPv4/IPv6, file paths, registry keys, GUIDs, user agents, format strings, Base64, crypto constants
 - **Symbol demangling**: C++, Rust, and other mangled symbol name recovery
 - **PE resources**: VERSIONINFO, STRINGTABLE, and MANIFEST extraction
+- **ELF debug info**: compiler, build directory, source files, and function, variable and type names from DWARF
 - **Import/export analysis**: Symbol extraction from all supported formats
 - **Ranking**: Section-aware scoring with band-mapped 0-100 normalization
 - **Deduplication**: Canonical string grouping with configurable similarity threshold

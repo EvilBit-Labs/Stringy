@@ -26,6 +26,26 @@ Used primarily on Linux and other Unix-like systems.
 - **Symbol Types**: Support for functions (STT_FUNC), objects (STT_OBJECT), TLS variables (STT_TLS), and indirect functions (STT_GNU_IFUNC)
 - **Symbol Visibility**: Filter hidden and internal symbols from exports (STV_HIDDEN, STV_INTERNAL)
 
+### Debug Info (DWARF)
+
+When an ELF executable or shared object still has its `.debug_*` sections, Stringy parses them instead of scanning their bytes and reports:
+
+- the compiler identification, the build directory and each compilation unit's name (tag `build-info`)
+- every source file in the line tables (tag `filepath`)
+- the names of functions, variables, structures, classes, unions and enumerations (tag `debug-symbol`)
+
+DWARF versions 2 to 5 are read. These rows have source `DebugInfo`, section `.debug_info` and offset 0, unless the same text was also found elsewhere, in which case the two merge into one row.
+
+Not read, with no rows and no warning:
+
+- relocatable objects (`.o`, kernel modules)
+- compressed debug sections (`SHF_COMPRESSED`, `.zdebug_*`)
+- debug info kept in a separate file (`.dwo`, debuglink, build-id stores)
+- `.debug_types`
+- DWARF in Mach-O and PE files
+
+Reading is bounded by `--max-dwarf-size` (100 MB of work by default). At the limit, or on debug info that cannot be parsed, Stringy keeps the rows it has, prints one `Warning:` line to stderr and exits 0. `--skip-dwarf` turns the reading off.
+
 ### Enhanced Symbol Extraction
 
 The ELF parser now provides comprehensive symbol extraction with:

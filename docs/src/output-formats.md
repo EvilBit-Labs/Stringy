@@ -65,7 +65,7 @@ Each JSON object contains:
 | `score`         | number         | Internal relevance score                                                                                                                                                                                                 |
 | `display_score` | number or null | Display score (0-100 band-mapped); only present with `--debug`                                                                                                                                                           |
 | `confidence`    | number         | Confidence score from noise filtering (0.0-1.0)                                                                                                                                                                          |
-| `source`        | string         | Source type: `SectionData`, `ImportName`, `ExportName`, etc.                                                                                                                                                             |
+| `source`        | string         | Source type: `SectionData`, `ImportName`, `ExportName`, `ResourceString`, `DebugInfo`, etc.                                                                                                                              |
 
 ### Debug Fields
 
@@ -142,6 +142,8 @@ rule binary_strings {
 - **Proper escaping**: Handles special characters and binary data
 - **Long string handling**: Strings over 200 characters are replaced with `// skipped (length > 200 chars): N` (where N is the character count)
 - **Modifiers**: Appropriate `ascii`/`wide` modifiers based on encoding
+
+An ELF file with debug info adds every function, variable and type name to the rule, which is rarely wanted in a signature. Pass `--skip-dwarf` to leave debug info out. `--no-tags debug-symbol` is not a substitute: a name that is also an import, an export or a data string is one merged row, and that filter removes it too.
 
 ## Score Behavior
 

@@ -26,6 +26,8 @@ All compiled fixtures are built from `test_binary.c`, a simple C program with:
 - A URL string in `.rodata` (`https://github.com/EvilBit-Labs/Stringy`)
 - A `main` function
 
+The two ELF fixtures keep their DWARF debug info (version 4, six compilation units: `test_binary.c`, the C runtime start files and the Zig `compiler_rt` and `ubsan_rt` runtimes). `tests/integration_dwarf.rs` and `src/extraction/dwarf/tests.rs` read it. The build directory recorded there is the path of the machine that built the fixtures, so tests match it by tags, not by text. The PE and Mach-O fixtures carry no DWARF.
+
 ## Rebuilding Fixtures
 
 The preferred way to rebuild all fixtures is:

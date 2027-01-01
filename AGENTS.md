@@ -30,7 +30,7 @@ Stringy extracts meaningful strings from ELF, PE, and Mach-O binaries using form
 | Module            | Purpose                                                                                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `container/`      | Format detection, section analysis, imports/exports via `goblin`; `relocations/` collects the addresses relocated pointers target, `code_refs/` the addresses instructions form |
-| `extraction/`     | ASCII/UTF-8/UTF-16 extraction, referenced-string marking, deduplication, PE resources                                                                                           |
+| `extraction/`     | ASCII/UTF-8/UTF-16 extraction, referenced-string marking, deduplication, PE resources, ELF DWARF debug strings (`dwarf/`)                                                       |
 | `classification/` | Semantic tagging (URLs, IPs, domains, paths, GUIDs), ranking                                                                                                                    |
 | `output/`         | Formatters: `json/`, `table/` (tty/plain), `yara/`                                                                                                                              |
 | `pipeline/`       | Orchestrator: config, filtering, score normalization, `Pipeline::run`                                                                                                           |
@@ -44,22 +44,24 @@ Container parsers assign weights (1.0-10.0) based on string likelihood. Higher =
 
 ### Current CLI Flags (main.rs)
 
-| Flag          | Short | Type                  | Notes                                                                                                                                                                          |
-| ------------- | ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FILE`        |       | positional            | Input binary (use `-` for stdin)                                                                                                                                               |
-| `--json`      | `-j`  | bool                  | Conflicts with `--yara`                                                                                                                                                        |
-| `--yara`      |       | bool                  | Conflicts with `--json`                                                                                                                                                        |
-| `--only-tags` |       | `Vec<Tag>`            | Repeatable, `value_enum` (Tag derives `ValueEnum`)                                                                                                                             |
-| `--no-tags`   |       | `Vec<Tag>`            | Repeatable, runtime overlap check against the resolved include set (`--only-tags` plus the convenience flags)                                                                  |
-| `--imports`   |       | bool                  | Shorthand for `--only-tags import`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` unless the excluded tag is in the include set                            |
-| `--exports`   |       | bool                  | Shorthand for `--only-tags export`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` unless the excluded tag is in the include set                            |
-| `--symbols`   |       | bool                  | Shorthand for `--only-tags demangled` (DemangledSymbol only); conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` unless the excluded tag is in the include set  |
-| `--min-len`   | `-m`  | `Option<usize>`       | Custom parser enforces >= 1                                                                                                                                                    |
-| `--top`       | `-t`  | `Option<usize>`       | Custom parser enforces >= 1                                                                                                                                                    |
-| `--enc`       |       | `Option<CliEncoding>` | utf8, utf16, utf16le, utf16be filter by stored encoding; `ascii` is content-based (matches pure-ASCII text that is not UTF-16, since extraction labels ASCII content as UTF-8) |
-| `--raw`       |       | bool                  | Conflicts with `--only-tags`, `--no-tags`, `--top`, `--debug`, `--yara`, `--imports`, `--exports`, `--symbols`                                                                 |
-| `--summary`   |       | bool                  | Conflicts with `--json`, `--yara`; runtime TTY check                                                                                                                           |
-| `--debug`     |       | bool                  | Conflicts with `--raw`                                                                                                                                                         |
+| Flag               | Short | Type                  | Notes                                                                                                                                                                          |
+| ------------------ | ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FILE`             |       | positional            | Input binary (use `-` for stdin)                                                                                                                                               |
+| `--json`           | `-j`  | bool                  | Conflicts with `--yara`                                                                                                                                                        |
+| `--yara`           |       | bool                  | Conflicts with `--json`                                                                                                                                                        |
+| `--only-tags`      |       | `Vec<Tag>`            | Repeatable, `value_enum` (Tag derives `ValueEnum`)                                                                                                                             |
+| `--no-tags`        |       | `Vec<Tag>`            | Repeatable, runtime overlap check against the resolved include set (`--only-tags` plus the convenience flags)                                                                  |
+| `--imports`        |       | bool                  | Shorthand for `--only-tags import`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` unless the excluded tag is in the include set                            |
+| `--exports`        |       | bool                  | Shorthand for `--only-tags export`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` unless the excluded tag is in the include set                            |
+| `--symbols`        |       | bool                  | Shorthand for `--only-tags demangled` (DemangledSymbol only); conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` unless the excluded tag is in the include set  |
+| `--min-len`        | `-m`  | `Option<usize>`       | Custom parser enforces >= 1                                                                                                                                                    |
+| `--top`            | `-t`  | `Option<usize>`       | Custom parser enforces >= 1                                                                                                                                                    |
+| `--enc`            |       | `Option<CliEncoding>` | utf8, utf16, utf16le, utf16be filter by stored encoding; `ascii` is content-based (matches pure-ASCII text that is not UTF-16, since extraction labels ASCII content as UTF-8) |
+| `--raw`            |       | bool                  | Conflicts with `--only-tags`, `--no-tags`, `--top`, `--debug`, `--yara`, `--imports`, `--exports`, `--symbols`                                                                 |
+| `--summary`        |       | bool                  | Conflicts with `--json`, `--yara`; runtime TTY check                                                                                                                           |
+| `--debug`          |       | bool                  | Conflicts with `--raw`                                                                                                                                                         |
+| `--skip-dwarf`     |       | bool                  | Turns off DWARF debug info reading (ELF); works with `--raw`                                                                                                                   |
+| `--max-dwarf-size` |       | `Option<usize>`       | Megabytes of DWARF reading work, default 100; custom parser enforces >= 1; works with `--raw`                                                                                  |
 
 ## Development Commands
 
@@ -104,6 +106,7 @@ Do feature work in a separate git worktree, not the main checkout: the maintaine
 - `fARM64` - ARM64 instruction decoding for code-referenced strings (optional, feature `disasm-arm64`, on by default; a built-in matcher replaces it when off)
 - `mmap-guard` - Safe memory-mapped file I/O (wraps `memmap2`)
 - `pelite` - PE resource extraction
+- `gimli` - DWARF debug info reading for ELF files (`read` feature only, no transitive dependencies)
 - `msvc-demangler` - MSVC symbol demangling for PE binaries (Windows `?`-prefixed symbols)
 - `thiserror` - Error type definitions
 - `indicatif` - Progress bars and spinners for CLI output

@@ -212,6 +212,7 @@ main.rs
 
 - `goblin` - Multi-format binary parsing (ELF, PE, Mach-O)
 - `pelite` - PE resource extraction (version info, manifests, string tables)
+- `gimli` - DWARF debug info reading for ELF files (read-only feature set, no transitive dependencies)
 - `serde` + `serde_json` - Serialization
 - `thiserror` - Error handling
 - `clap` - CLI argument parsing
