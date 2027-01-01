@@ -324,7 +324,7 @@ fn cli_only_tags_filter_excludes_untagged() {
 }
 
 #[test]
-fn cli_max_dwarf_size_rejects_zero_and_non_numbers() {
+fn test_cli_max_dwarf_size_rejects_zero_and_non_numbers() {
     for value in ["0", "abc"] {
         stringy()
             .args(["tests/fixtures/test_binary_elf", "--max-dwarf-size", value])
@@ -335,7 +335,7 @@ fn cli_max_dwarf_size_rejects_zero_and_non_numbers() {
 }
 
 #[test]
-fn cli_dwarf_flags_combine_with_each_other_and_with_raw() {
+fn test_cli_dwarf_flags_combine_with_each_other_and_with_raw() {
     for flags in [
         &["--skip-dwarf", "--max-dwarf-size", "5"][..],
         &["--raw", "--skip-dwarf"],
@@ -350,7 +350,7 @@ fn cli_dwarf_flags_combine_with_each_other_and_with_raw() {
 }
 
 #[test]
-fn cli_help_shows_the_dwarf_flags() {
+fn test_cli_help_shows_the_dwarf_flags() {
     stringy()
         .arg("--help")
         .assert()

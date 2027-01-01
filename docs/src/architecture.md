@@ -105,7 +105,7 @@ The pipeline reads the file, detects the binary format via `goblin`, and dispatc
 
 ### 2. String Extraction Phase
 
-Strings are extracted from each section using encoding-specific extractors (ASCII, UTF-8, UTF-16LE, UTF-16BE). Import and export symbol names are included as high-value strings. PE resources (version info, manifests, string tables) and Mach-O load command strings are also extracted. Results are then deduplicated by grouping on `(text, encoding)`.
+Strings are extracted from each section using encoding-specific extractors (ASCII, UTF-8, UTF-16LE, UTF-16BE). Import and export symbol names are included as high-value strings. PE resources (version info, manifests, string tables) and Mach-O load command strings are also extracted, and ELF files with DWARF debug info contribute its build facts, source paths and symbol names. Results are then deduplicated by grouping on `(text, encoding)`.
 
 ### 3. Classification Phase
 

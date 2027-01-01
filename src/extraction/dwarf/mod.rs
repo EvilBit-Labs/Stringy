@@ -4,17 +4,25 @@
 //! the names of functions, variables and types from an ELF file's `.debug_*`
 //! sections with `gimli`. Every string comes from a parsed structure, so the
 //! rows skip the byte-scan gates the same way PE resource strings do.
+//!
+//! The input is untrusted, so the reader never hands gimli a job it has not
+//! bounded: it walks each unit's entries and file list itself and charges the
+//! work to a budget as it reads, whether the read then succeeds or fails.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use gimli::{EndianSlice, Reader, RunTimeEndian, Section, SectionId};
+use gimli::{AttributeValue, EndianSlice, Reader, RunTimeEndian, Section, SectionId};
 use goblin::elf::Elf;
 use goblin::elf::header::ET_REL;
 use goblin::elf::section_header::{SHF_COMPRESSED, SHT_NOBITS};
 
 use crate::types::{Encoding, FoundString, StringSource, Tag};
 
+#[cfg(test)]
+mod format_tests;
+mod line_table;
 #[cfg(test)]
 mod tests;
 
@@ -68,30 +76,32 @@ pub(crate) struct DwarfStrings {
 type Sections<'a> = HashMap<&'a str, &'a [u8]>;
 type Slice<'a> = EndianSlice<'a, RunTimeEndian>;
 type Dwarf<'a> = gimli::Dwarf<Slice<'a>>;
-type Unit<'a> = gimli::Unit<Slice<'a>>;
+type Value<'a> = AttributeValue<Slice<'a>>;
 
 /// Reads the DWARF strings of an ELF file, doing at most `budget` bytes of work.
 ///
 /// Returns nothing, and no stop reason, for input that is not ELF, is a
 /// relocatable object, has no `.debug_info`, or keeps it compressed.
 pub(crate) fn extract_dwarf_strings(data: &[u8], budget: usize) -> DwarfStrings {
-    let Some((sections, endian)) = debug_sections(data) else {
+    let Some((sections, endian, is_cut)) = debug_sections(data) else {
         return DwarfStrings::default();
     };
-    // gimli aims never to panic on bad input; the guard keeps a case where it
-    // does from aborting the run, as `parse_guarded` does for PE resources.
-    std::panic::catch_unwind(|| read_sections(&sections, endian, budget)).unwrap_or(DwarfStrings {
-        strings: Vec::new(),
-        stopped: Some(StopReason::Damage),
-    })
+    let mut rows = read_sections(&sections, endian, budget);
+    if is_cut {
+        rows.stopped.get_or_insert(StopReason::Damage);
+    }
+    rows
 }
 
-fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian)> {
+/// The debug sections of an ELF file, its byte order, and whether any of
+/// them claims bytes the file does not hold.
+fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian, bool)> {
     let elf = Elf::parse(data).ok()?;
     if elf.header.e_type == ET_REL {
         return None;
     }
     let mut sections = Sections::new();
+    let mut is_cut = false;
     for header in &elf.section_headers {
         let Some(name) = elf.shdr_strtab.get_at(header.sh_name) else {
             continue;
@@ -101,16 +111,16 @@ fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian)> {
         if !name.starts_with(".debug_") || header.sh_type == SHT_NOBITS || is_compressed {
             continue;
         }
-        let bytes = usize::try_from(header.sh_offset)
+        // goblin checks the bounds of string and relocation tables only.
+        let rest = usize::try_from(header.sh_offset)
             .ok()
             .and_then(|start| data.get(start..))
-            .map(|rest| {
-                let size = usize::try_from(header.sh_size).unwrap_or(usize::MAX);
-                rest.get(..size).unwrap_or(rest)
-            });
-        if let Some(bytes) = bytes {
-            sections.entry(name).or_insert(bytes);
-        }
+            .unwrap_or_default();
+        let size = usize::try_from(header.sh_size).unwrap_or(usize::MAX);
+        is_cut |= size > rest.len();
+        sections
+            .entry(name)
+            .or_insert(rest.get(..size).unwrap_or(rest));
     }
     let endian = if elf.little_endian {
         RunTimeEndian::Little
@@ -119,51 +129,60 @@ fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian)> {
     };
     sections
         .contains_key(DEBUG_INFO)
-        .then_some((sections, endian))
+        .then_some((sections, endian, is_cut))
 }
 
 fn read_sections(sections: &Sections<'_>, endian: RunTimeEndian, budget: usize) -> DwarfStrings {
-    let section = |id: SectionId| {
-        let bytes = sections.get(id.name()).copied().unwrap_or_default();
-        Ok::<_, Infallible>(EndianSlice::new(bytes, endian))
-    };
-    let Ok(dwarf) = Dwarf::load(section);
     let mut out = Collector {
         budget,
         ..Collector::default()
     };
-    let mut stopped = None;
-    let mut headers = dwarf.units();
-    loop {
-        let header = match headers.next() {
-            Ok(Some(header)) => header,
-            Ok(None) => break,
-            Err(_) => {
-                // A bad unit header hides where the next unit starts.
-                stopped = Some(StopReason::Damage);
-                break;
-            }
-        };
-        match read_unit(&dwarf, header, &mut out) {
-            Ok(()) => {}
-            // A damaged unit is skipped; the units after it are still read.
-            Err(StopReason::Damage) => stopped = Some(StopReason::Damage),
-            Err(StopReason::Budget) => {
-                stopped = Some(StopReason::Budget);
-                break;
-            }
+    let section = |id: SectionId| {
+        let mut bytes = sections.get(id.name()).copied().unwrap_or_default();
+        if matches!(id, SectionId::DebugStr | SectionId::DebugLineStr) {
+            // A string with no terminator is scanned to the end of the section
+            // before it fails, once per reference. Without the tail, it fails at once.
+            let terminated = bytes
+                .iter()
+                .rposition(|byte| *byte == 0)
+                .map_or(0, |i| i + 1);
+            out.is_damaged |= terminated != bytes.len();
+            bytes = bytes.get(..terminated).unwrap_or_default();
         }
-    }
+        Ok::<_, Infallible>(EndianSlice::new(bytes, endian))
+    };
+    let Ok(dwarf) = Dwarf::load(section);
+    // gimli aims never to panic on bad input; the guard keeps a case where it
+    // does from aborting the run, and keeps the rows read before it.
+    let stop = catch_unwind(AssertUnwindSafe(|| read_units(&dwarf, &mut out)))
+        .unwrap_or(Err(StopReason::Damage));
+    let stopped = match stop {
+        Err(StopReason::Budget) => Some(StopReason::Budget),
+        _ if out.is_damaged || stop.is_err() => Some(StopReason::Damage),
+        _ => None,
+    };
     DwarfStrings {
         strings: out.strings,
         stopped,
     }
 }
 
+fn read_units(dwarf: &Dwarf<'_>, out: &mut Collector) -> Result<(), StopReason> {
+    let mut headers = dwarf.units();
+    // A bad unit header hides where the next unit starts, so it ends the read.
+    while let Some(header) = headers.next()? {
+        // A damaged unit is skipped; the units after it are still read.
+        let read = read_unit(dwarf, header, out);
+        out.tolerate(read)?;
+    }
+    Ok(())
+}
+
 /// Rows read so far, one per distinct text, and the work still allowed.
 #[derive(Default)]
 struct Collector {
     budget: usize,
+    is_damaged: bool,
     row_by_text: HashMap<String, usize>,
     strings: Vec<FoundString>,
 }
@@ -174,13 +193,22 @@ impl Collector {
         Ok(())
     }
 
+    /// Records damage and carries on; only the budget stops the read.
+    fn tolerate<T: Default>(&mut self, read: Result<T, StopReason>) -> Result<T, StopReason> {
+        match read {
+            Err(StopReason::Damage) => {
+                self.is_damaged = true;
+                Ok(T::default())
+            }
+            other => other,
+        }
+    }
+
     /// Adds a row for `text`, or adds `tags` to the row that already has it.
-    fn emit(&mut self, tags: &[Tag], text: &[u8]) -> Result<(), StopReason> {
-        // Charged before decoding: many entries can name one long string.
-        self.charge(text.len())?;
+    fn emit(&mut self, tags: &[Tag], text: &[u8]) {
         let text = String::from_utf8_lossy(text);
         if text.trim().is_empty() {
-            return Ok(());
+            return;
         }
         let known = self.row_by_text.get(text.as_ref()).copied();
         if let Some(row) = known.and_then(|index| self.strings.get_mut(index)) {
@@ -189,7 +217,7 @@ impl Collector {
                     row.tags.push(tag.clone());
                 }
             }
-            return Ok(());
+            return;
         }
         let text = text.into_owned();
         self.row_by_text.insert(text.clone(), self.strings.len());
@@ -199,6 +227,47 @@ impl Collector {
                 .with_section(DEBUG_INFO.to_string())
                 .with_tags(tags.to_vec()),
         );
+    }
+}
+
+/// What resolving a string attribute of one unit needs.
+struct UnitStrings<'d, 'a> {
+    dwarf: &'d Dwarf<'a>,
+    format: gimli::Format,
+    offsets_base: gimli::DebugStrOffsetsBase<usize>,
+}
+
+impl<'a> UnitStrings<'_, 'a> {
+    /// The string `value` names, charged to the budget. `None` when `value`
+    /// is not a string this file holds; a string that cannot be read is damage.
+    fn text(&self, out: &mut Collector, value: Value<'a>) -> Result<Option<&'a [u8]>, StopReason> {
+        let dwarf = self.dwarf;
+        let read = (|| {
+            Ok(Some(match value {
+                AttributeValue::String(text) => text,
+                AttributeValue::DebugStrRef(offset) => dwarf.debug_str.get_str(offset)?,
+                AttributeValue::DebugLineStrRef(offset) => dwarf.debug_line_str.get_str(offset)?,
+                AttributeValue::DebugStrOffsetsIndex(index) => {
+                    let offsets = &dwarf.debug_str_offsets;
+                    let offset = offsets.get_str_offset(self.format, self.offsets_base, index)?;
+                    dwarf.debug_str.get_str(offset)?
+                }
+                // DebugStrRefSup names a supplementary (dwz) file, which is not read.
+                _ => return Ok(None),
+            }))
+        })();
+        let Some(text) = out.tolerate(read)? else {
+            return Ok(None);
+        };
+        // Charged before it is decoded: many entries can name one long string.
+        out.charge(text.len())?;
+        Ok(Some(text.slice()))
+    }
+
+    fn emit(&self, out: &mut Collector, tags: &[Tag], value: Value<'a>) -> Result<(), StopReason> {
+        if let Some(text) = self.text(out, value)? {
+            out.emit(tags, text);
+        }
         Ok(())
     }
 }
@@ -210,25 +279,92 @@ fn read_unit<'a>(
 ) -> Result<(), StopReason> {
     out.charge(header.length_including_self())?;
     charge_abbreviations(dwarf, &header, out)?;
-    let unit = match dwarf.unit(header) {
-        Ok(unit) => unit,
-        Err(_) => {
-            // gimli parses the unit's line-table header before it can fail,
-            // so a unit that cannot be set up is charged the most that costs.
-            out.charge(dwarf.debug_line.reader().len())?;
-            return Err(StopReason::Damage);
-        }
+    let abbreviations = dwarf.abbreviations(&header)?;
+    let mut strings = UnitStrings {
+        dwarf,
+        format: header.format(),
+        offsets_base: gimli::DebugStrOffsetsBase::default_for_encoding_and_file(
+            header.encoding(),
+            dwarf.file_type,
+        ),
     };
+    let mut entries = header.entries_raw(&abbreviations, None)?;
+    let mut is_root = true;
+    while !entries.is_empty() {
+        let Some(abbreviation) = entries.read_abbreviation()? else {
+            continue;
+        };
+        let attributes = abbreviation.attributes();
+        // An entry one byte long can still declare many attributes.
+        out.charge(attributes.len())?;
+        if std::mem::take(&mut is_root) {
+            read_root(&mut strings, &mut entries, attributes, out)?;
+            continue;
+        }
+        let is_named = matches!(
+            abbreviation.tag(),
+            gimli::DW_TAG_subprogram
+                | gimli::DW_TAG_variable
+                | gimli::DW_TAG_structure_type
+                | gimli::DW_TAG_class_type
+                | gimli::DW_TAG_union_type
+                | gimli::DW_TAG_enumeration_type
+        );
+        if !is_named {
+            entries.skip_attributes(attributes)?;
+            continue;
+        }
+        for spec in attributes {
+            let attribute = entries.read_attribute(*spec)?;
+            if attribute.name() == gimli::DW_AT_name {
+                strings.emit(out, SYMBOL, attribute.value())?;
+            }
+        }
+    }
+    Ok(())
+}
 
-    if let Some(name) = unit.name {
-        let is_path = name.slice().iter().any(|b| matches!(b, b'/' | b'\\'));
-        out.emit(if is_path { BUILD_PATH } else { BUILD_FACT }, name.slice())?;
+/// Reads the build facts of a unit from its first entry.
+fn read_root<'a>(
+    strings: &mut UnitStrings<'_, 'a>,
+    entries: &mut gimli::EntriesRaw<'_, Slice<'a>>,
+    attributes: &[gimli::AttributeSpecification],
+    out: &mut Collector,
+) -> Result<(), StopReason> {
+    let (mut name, mut directory, mut producer, mut line_table) = (None, None, None, None);
+    for spec in attributes {
+        let attribute = entries.read_attribute(*spec)?;
+        match (attribute.name(), attribute.value()) {
+            (gimli::DW_AT_name, value) => name = Some(value),
+            (gimli::DW_AT_comp_dir, value) => directory = Some(value),
+            (gimli::DW_AT_producer, value) => producer = Some(value),
+            (gimli::DW_AT_stmt_list, AttributeValue::DebugLineRef(offset)) => {
+                line_table = Some(offset);
+            }
+            (gimli::DW_AT_str_offsets_base, AttributeValue::DebugStrOffsetsBase(base)) => {
+                strings.offsets_base = base;
+            }
+            _ => {}
+        }
     }
-    if let Some(directory) = unit.comp_dir {
-        out.emit(BUILD_PATH, directory.slice())?;
+    // Resolved after the loop: an indexed string needs the offsets base,
+    // which can come after the attribute that uses it.
+    if let Some(producer) = producer {
+        strings.emit(out, BUILD_FACT, producer)?;
     }
-    read_source_files(dwarf, &unit, out)?;
-    read_entries(dwarf, &unit, out)
+    if let Some(name) = name.map(|name| strings.text(out, name)).transpose()? {
+        let name = name.unwrap_or_default();
+        let is_path = name.iter().any(|byte| matches!(byte, b'/' | b'\\'));
+        out.emit(if is_path { BUILD_PATH } else { BUILD_FACT }, name);
+    }
+    if let Some(directory) = directory {
+        strings.emit(out, BUILD_PATH, directory)?;
+    }
+    if let Some(offset) = line_table {
+        let read = line_table::read_source_files(strings, offset, out);
+        out.tolerate(read)?;
+    }
+    Ok(())
 }
 
 /// Charges the abbreviation table a unit names before gimli parses it. Units
@@ -240,11 +376,17 @@ fn charge_abbreviations<'a>(
 ) -> Result<(), StopReason> {
     let mut table = *dwarf.debug_abbrev.reader();
     table.skip(header.debug_abbrev_offset().0)?;
-    loop {
-        let before = table.len();
-        if table.read_uleb128()? == 0 {
-            return Ok(());
-        }
+    let start = table.len();
+    let scanned = scan_abbreviations(&mut table);
+    // Charged even when the table is cut short: every unit that names it
+    // would otherwise scan it again for free.
+    out.charge(start.saturating_sub(table.len()))?;
+    Ok(scanned?)
+}
+
+fn scan_abbreviations(table: &mut Slice<'_>) -> gimli::Result<()> {
+    // gimli accepts a table that ends without its closing zero.
+    while !table.is_empty() && table.read_uleb128()? != 0 {
         table.read_uleb128()?; // tag
         table.read_u8()?; // has children
         loop {
@@ -254,72 +396,6 @@ fn charge_abbreviations<'a>(
             }
             if name == 0 && form == 0 {
                 break;
-            }
-        }
-        out.charge(before.saturating_sub(table.len()))?;
-    }
-}
-
-fn read_source_files<'a>(
-    dwarf: &Dwarf<'a>,
-    unit: &Unit<'a>,
-    out: &mut Collector,
-) -> Result<(), StopReason> {
-    let Some(program) = &unit.line_program else {
-        return Ok(());
-    };
-    let header = program.header();
-    out.charge(header.header_length())?;
-    for file in header.file_names() {
-        let name = dwarf.attr_string(unit, file.path_name())?;
-        // Directory 0 is the build directory. It has its own row and is not
-        // prepended, so paths read as the compiler was given them.
-        let directory = match file.directory_index() {
-            0 => None,
-            _ => file.directory(header),
-        };
-        match directory {
-            Some(directory) if !name.slice().starts_with(b"/") => {
-                let directory = dwarf.attr_string(unit, directory)?;
-                let path = [directory.slice(), b"/", name.slice()].concat();
-                out.emit(SOURCE_PATH, &path)?;
-            }
-            _ => out.emit(SOURCE_PATH, name.slice())?,
-        }
-    }
-    Ok(())
-}
-
-fn read_entries<'a>(
-    dwarf: &Dwarf<'a>,
-    unit: &Unit<'a>,
-    out: &mut Collector,
-) -> Result<(), StopReason> {
-    let mut entries = unit.entries_raw(None)?;
-    while !entries.is_empty() {
-        let Some(abbreviation) = entries.read_abbreviation()? else {
-            continue;
-        };
-        let attributes = abbreviation.attributes();
-        // An entry one byte long can still declare many attributes.
-        out.charge(attributes.len())?;
-        let (wanted, tags) = match abbreviation.tag() {
-            gimli::DW_TAG_compile_unit => (gimli::DW_AT_producer, BUILD_FACT),
-            gimli::DW_TAG_subprogram
-            | gimli::DW_TAG_variable
-            | gimli::DW_TAG_structure_type
-            | gimli::DW_TAG_class_type
-            | gimli::DW_TAG_union_type
-            | gimli::DW_TAG_enumeration_type => (gimli::DW_AT_name, SYMBOL),
-            _ => {
-                entries.skip_attributes(attributes)?;
-                continue;
-            }
-        };
-        for spec in attributes {
-            let attribute = entries.read_attribute(*spec)?;
-            if attribute.name() == wanted {
-                out.emit(tags, dwarf.attr_string(unit, attribute.value())?.slice())?;
             }
         }
     }

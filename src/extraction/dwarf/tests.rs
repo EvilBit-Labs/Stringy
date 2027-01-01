@@ -6,15 +6,15 @@ use std::collections::HashSet;
 use super::*;
 use crate::types::{StringSource, Tag};
 
-const NO_LIMIT: usize = usize::MAX;
-const SMALL_LIMIT: usize = 64 * 1024;
+pub(super) const NO_LIMIT: usize = usize::MAX;
+pub(super) const SMALL_LIMIT: usize = 64 * 1024;
 
-fn read_fixture(name: &str) -> Vec<u8> {
+pub(super) fn read_fixture(name: &str) -> Vec<u8> {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read(&path).unwrap_or_else(|e| panic!("failed to read {path}: {e}"))
 }
 
-fn tags_of<'a>(rows: &'a DwarfStrings, text: &str) -> Vec<&'a [Tag]> {
+pub(super) fn tags_of<'a>(rows: &'a DwarfStrings, text: &str) -> Vec<&'a [Tag]> {
     rows.strings
         .iter()
         .filter(|s| s.text == text)
@@ -25,7 +25,7 @@ fn tags_of<'a>(rows: &'a DwarfStrings, text: &str) -> Vec<&'a [Tag]> {
 /// Reads the x86-64 fixture after `change` has edited its section map.
 fn read_changed(change: impl FnOnce(&mut Sections<'_>), budget: usize) -> DwarfStrings {
     let data = read_fixture("test_binary_elf");
-    let (mut sections, endian) = debug_sections(&data).expect("fixture has debug info");
+    let (mut sections, endian, _) = debug_sections(&data).expect("fixture has debug info");
     change(&mut sections);
     read_sections(&sections, endian, budget)
 }
@@ -150,7 +150,12 @@ const NAMED_VARIABLE: [u8; 7] = [2, 0x34, 0, 0x03, 0x0e, 0, 0]; // 2: variable, 
 const EXTERNAL_FLAG: [u8; 2] = [0x3f, 0x19]; // external, flag_present: no bytes in the entry
 
 /// Reads DWARF 4 units, each given as its entry bytes.
-fn read_units(abbrev: &[u8], units: &[&[u8]], other: (&str, &[u8]), budget: usize) -> DwarfStrings {
+pub(super) fn read_units(
+    abbrev: &[u8],
+    units: &[&[u8]],
+    other: (&str, &[u8]),
+    budget: usize,
+) -> DwarfStrings {
     let mut info = Vec::new();
     for entries in units {
         let mut body = vec![4, 0, 0, 0, 0, 0, 8]; // version, abbreviation offset, address size
@@ -162,8 +167,26 @@ fn read_units(abbrev: &[u8], units: &[&[u8]], other: (&str, &[u8]), budget: usiz
     read_sections(&sections, RunTimeEndian::Little, budget)
 }
 
+/// A `.debug_line` section holding one line table whose header, after its
+/// length, is `fields`.
+pub(super) fn line_table(version: u16, fields: &[u8]) -> Vec<u8> {
+    let mut header = version.to_le_bytes().to_vec();
+    if version >= 5 {
+        header.extend([8, 0]); // address size, segment selector size
+    }
+    header.extend(u32::try_from(fields.len()).unwrap().to_le_bytes());
+    header.extend(fields);
+    let mut line = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
+    line.extend(header);
+    line
+}
+
 /// Reads one unit made of `entries`, under the small limit.
-fn stop_reason_for(abbrev: &[u8], entries: &[u8], other: (&str, &[u8])) -> Option<StopReason> {
+pub(super) fn stop_reason_for(
+    abbrev: &[u8],
+    entries: &[u8],
+    other: (&str, &[u8]),
+) -> Option<StopReason> {
     read_units(abbrev, &[entries], other, SMALL_LIMIT).stopped
 }
 
@@ -214,18 +237,14 @@ fn test_read_sections_charges_the_length_of_each_unit_to_the_budget() {
 }
 
 #[test]
-fn test_read_sections_charges_the_line_table_header_to_the_budget() {
-    // The unit names a DWARF 4 line table whose header lists 20,000 include
-    // directories (80,000 bytes) and no files, so no row is emitted for it.
+fn test_read_sections_charges_the_directories_of_a_line_table_to_the_budget() {
+    // The unit names a DWARF 4 line table that lists 20,000 include
+    // directories and no files, so no row is emitted for it.
     let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: stmt_list (sec_offset)
     let mut fields = vec![1, 1, 1, 0, 1, 1]; // instruction and line settings, opcode base 1
     fields.extend(b"dir\0".repeat(20_000));
     fields.extend([0, 0]); // end of directories, end of files
-    let mut header = vec![4, 0]; // version
-    header.extend(u32::try_from(fields.len()).unwrap().to_le_bytes());
-    header.extend(fields);
-    let mut line = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
-    line.extend(header);
+    let line = line_table(4, &fields);
 
     let stopped = stop_reason_for(&abbrev, &[1, 0, 0, 0, 0], (".debug_line", &line));
 
@@ -240,24 +259,6 @@ fn test_stop_reason_warning_names_the_cause_and_the_flag_that_raises_the_limit()
     assert!(budget.starts_with("Warning: DWARF debug info") && budget.contains("--max-dwarf-size"));
     assert!(damage.starts_with("Warning: malformed DWARF debug info"));
     assert!(!damage.contains("--max-dwarf-size"));
-}
-
-#[test]
-fn test_read_sections_charges_a_line_table_that_fails_to_parse() {
-    // The same 80,000-byte directory list, but it never ends, so gimli reads
-    // all of it and then rejects the unit.
-    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: stmt_list (sec_offset)
-    let mut fields = vec![1, 1, 1, 0, 1, 1];
-    fields.extend(b"dir\0".repeat(20_000));
-    let mut header = vec![4, 0];
-    header.extend(u32::try_from(fields.len()).unwrap().to_le_bytes());
-    header.extend(fields);
-    let mut line = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
-    line.extend(header);
-
-    let stopped = stop_reason_for(&abbrev, &[1, 0, 0, 0, 0], (".debug_line", &line));
-
-    assert_eq!(stopped, Some(StopReason::Budget));
 }
 
 #[test]
@@ -314,19 +315,22 @@ fn test_extract_dwarf_strings_joins_a_source_file_to_its_directory() {
     }));
 }
 
+/// File offset of the 64-bit section header named `name`.
+pub(super) fn section_header_at(data: &[u8], name: &str) -> usize {
+    let elf = Elf::parse(data).expect("ELF must parse");
+    let index = elf
+        .section_headers
+        .iter()
+        .position(|header| elf.shdr_strtab.get_at(header.sh_name) == Some(name))
+        .expect("section must exist");
+    elf.header.e_shoff as usize + index * usize::from(elf.header.e_shentsize)
+}
+
 #[test]
 fn test_extract_dwarf_strings_skips_relocatable_objects_and_compressed_debug_info() {
     let data = read_fixture("test_binary_elf");
-    let flags_at = {
-        let elf = Elf::parse(&data).expect("fixture must parse");
-        let index = elf
-            .section_headers
-            .iter()
-            .position(|header| elf.shdr_strtab.get_at(header.sh_name) == Some(DEBUG_INFO))
-            .expect("fixture must have .debug_info");
-        // sh_flags is 8 bytes into a 64-bit section header.
-        elf.header.e_shoff as usize + index * usize::from(elf.header.e_shentsize) + 8
-    };
+    // sh_flags is 8 bytes into a 64-bit section header.
+    let flags_at = section_header_at(&data, DEBUG_INFO) + 8;
     let mut relocatable = data.clone();
     relocatable[16..18].copy_from_slice(&ET_REL.to_le_bytes()); // e_type
     let mut compressed = data;

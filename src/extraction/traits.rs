@@ -43,7 +43,8 @@ pub struct ExtractionConfig {
     pub max_length: usize,
     /// Whether to scan executable sections (default: true)
     pub scan_code_sections: bool,
-    /// Whether to include debug sections (default: false)
+    /// Whether to byte-scan debug sections (default: false). DWARF strings
+    /// are parsed, not scanned, and are controlled by `read_dwarf`.
     pub include_debug: bool,
     /// Section types to prioritize (default: StringData, ReadOnlyData, Resources)
     pub section_priority: Vec<SectionType>,
@@ -144,7 +145,7 @@ impl ExtractionConfig {
         self
     }
 
-    /// Sets whether to include debug sections.
+    /// Sets whether to byte-scan debug sections. See `with_read_dwarf` for DWARF strings.
     #[must_use]
     pub fn with_include_debug(mut self, include: bool) -> Self {
         self.include_debug = include;

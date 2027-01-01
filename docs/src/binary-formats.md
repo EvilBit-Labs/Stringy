@@ -41,6 +41,7 @@ Not read, with no rows and no warning:
 - relocatable objects (`.o`, kernel modules)
 - compressed debug sections (`SHF_COMPRESSED`, `.zdebug_*`)
 - debug info kept in a separate file (`.dwo`, debuglink, build-id stores)
+- strings a `dwz`-processed file keeps in its supplementary file
 - `.debug_types`
 - DWARF in Mach-O and PE files
 
