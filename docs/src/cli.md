@@ -55,7 +55,7 @@ The `export` tag marks only the symbols a Mach-O file really exports, and `impor
 | `--skip-dwarf`        | Do not read DWARF debug info                                                                                                       | -       |
 | `--max-dwarf-size MB` | Stop reading DWARF debug info after about this many megabytes of work; the strings read so far are kept and one warning is printed | 100     |
 
-An ELF file that still has its debug info gets extra rows: the compiler, the build directory and each compilation unit's main source file (tag `build-info`, ranked at or near the top), the other source paths (tag `filepath`), and the names of functions, variables and types (tag `debug-symbol`, ranked low). See [Binary Formats](./binary-formats.md#debug-info-dwarf) for what is and is not read. Both flags work with `--raw`.
+An ELF file that still has its debug info gets extra rows: the compiler, the build directory and each compilation unit's main source file (tag `build-info`, ranked at or near the top, except [toolchain paths](./ranking.md#toolchain-paths), which rank low), the other source paths (tag `filepath`), and the names of functions, variables and types (tag `debug-symbol`, ranked low). See [Binary Formats](./binary-formats.md#debug-info-dwarf) for what is and is not read. Both flags work with `--raw`.
 
 ## Encoding Options
 

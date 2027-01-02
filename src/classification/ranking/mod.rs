@@ -18,6 +18,11 @@
 //! score = section_weight + semantic_boost - noise_penalty
 //! ```
 //!
+//! A file path into a Rust dependency or the standard library (cargo registry
+//! or git checkout, `/rustc/<hash>`, `/rust/deps`, rust-src) is boilerplate:
+//! it scores the default section weight with no semantic boost, whatever its
+//! section, tags or references, so it stays listed but ranks low.
+//!
 //! ## Usage Example
 //!
 //! ```rust
@@ -57,6 +62,11 @@
 use std::collections::HashMap;
 
 use crate::types::{FoundString, SectionInfo, SectionType, Tag};
+
+mod toolchain;
+
+/// Base score of a string with no known section, and of toolchain boilerplate.
+const DEFAULT_SECTION_SCORE: i32 = 20;
 
 /// Score added to a string that evidence in the binary points at.
 const REFERENCED_BOOST: i32 = 50;
@@ -242,6 +252,9 @@ impl RankingEngine {
     /// - Adds semantic tag boosts for each tag present on the string.
     /// - Adds a fixed boost when the string is `referenced`, counted as part of
     ///   the semantic boost.
+    /// - Replaces the section score with 20 and drops the semantic boost for a
+    ///   `filepath` string that points into a Rust dependency or the standard
+    ///   library, including a `build-info` row from debug info.
     /// - Subtracts a noise penalty based on `FoundString::confidence`.
     ///
     /// The resulting value is written to `found_string.score`. If the engine
@@ -264,7 +277,7 @@ impl RankingEngine {
     ) {
         let base_section_weight = section_info
             .and_then(|info| self.config.section_weights.get(&info.section_type).copied())
-            .unwrap_or(20);
+            .unwrap_or(DEFAULT_SECTION_SCORE);
 
         let section_weight_score = section_info
             .map(|info| (base_section_weight as f32 * info.weight).round() as i32)
@@ -282,6 +295,19 @@ impl RankingEngine {
         };
         // Boosts are caller-configurable, so the sums saturate.
         let semantic_boost_score = tag_boost_score.saturating_add(referenced_boost);
+
+        // Applies to build facts too: every compilation unit gets `build-info`,
+        // dependencies and the standard library included.
+        let is_boilerplate = found_string.tags.contains(&Tag::FilePath)
+            && toolchain::is_toolchain_path(
+                &found_string.text,
+                found_string.tags.contains(&Tag::BuildInfo),
+            );
+        let (section_weight_score, semantic_boost_score) = if is_boilerplate {
+            (DEFAULT_SECTION_SCORE, 0)
+        } else {
+            (section_weight_score, semantic_boost_score)
+        };
 
         let confidence = found_string.confidence.clamp(0.0, 1.0);
         let penalty_f32 = (1.0 - confidence) * self.config.noise_penalty_multiplier as f32;
