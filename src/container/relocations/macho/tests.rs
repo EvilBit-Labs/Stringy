@@ -3,6 +3,7 @@
 use super::super::tests::{FIXTURE_URL, address_of, find_offset, has_loaded_data, read_fixture};
 use super::*;
 use crate::container::{ContainerParser, MachoParser};
+use crate::types::ContainerInfo;
 
 const POINTER_SIZE: u64 = 8;
 const NO_CAP: usize = usize::MAX;
@@ -159,32 +160,53 @@ fn test_macho_without_dyld_info_yields_no_targets() {
 }
 
 #[test]
-fn test_fat_macho_yields_no_targets() {
+fn test_parse_fat_macho_matches_thin_with_file_relative_offsets() {
     const SLICE_OFFSET: u32 = 4096;
-    let thin = read_fixture("test_binary_macho");
-    let slice_size = u32::try_from(thin.len()).expect("fixture fits in u32");
-    // Big-endian fat header with one x86-64 slice.
-    let mut data = Vec::new();
-    for word in [
-        0xcafe_babe_u32,
-        1,
-        0x0100_0007,
-        3,
-        SLICE_OFFSET,
-        slice_size,
-        12,
+    // One fixture per architecture: each has its own code sweep.
+    for (fixture, cputype, cpusubtype) in [
+        ("test_binary_macho", 0x0100_0007_u32, 3),
+        ("test_binary_macho_arm64", 0x0100_000c, 0),
     ] {
-        data.extend(word.to_be_bytes());
+        let thin = read_fixture(fixture);
+        let slice_size = u32::try_from(thin.len()).expect("fixture fits in u32");
+        // Big-endian fat header with one slice.
+        let mut fat = Vec::new();
+        for word in [
+            0xcafe_babe_u32,
+            1,
+            cputype,
+            cpusubtype,
+            SLICE_OFFSET,
+            slice_size,
+            12,
+        ] {
+            fat.extend(word.to_be_bytes());
+        }
+        fat.resize(SLICE_OFFSET as usize, 0);
+        fat.extend(&thin);
+
+        let parse = |data: &[u8]| MachoParser::new().parse(data).expect("fixture must parse");
+        let thin_info = parse(&thin);
+        let fat_info = parse(&fat);
+
+        let sections = |info: &ContainerInfo, shift: u64| -> Vec<(String, u64, u64, Option<u64>)> {
+            info.sections
+                .iter()
+                .map(|s| (s.name.clone(), s.offset + shift, s.size, s.rva))
+                .collect()
+        };
+        assert_eq!(
+            sections(&fat_info, 0),
+            sections(&thin_info, u64::from(SLICE_OFFSET)),
+            "{fixture}"
+        );
+        assert!(!thin_info.relocation_targets.is_empty(), "{fixture}");
+        assert_eq!(fat_info.relocation_targets, thin_info.relocation_targets);
+        assert_eq!(
+            fat_info.code_reference_targets,
+            thin_info.code_reference_targets
+        );
     }
-    data.resize(SLICE_OFFSET as usize, 0);
-    data.extend(&thin);
-
-    let info = MachoParser::new()
-        .parse(&data)
-        .expect("fat fixture must parse");
-
-    assert!(!info.sections.is_empty());
-    assert!(info.relocation_targets.is_empty());
 }
 
 #[test]

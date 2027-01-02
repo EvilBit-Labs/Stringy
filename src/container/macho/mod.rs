@@ -210,7 +210,8 @@ impl MachoParser {
     /// for string analysis including section types, addresses, and permissions.
     ///
     /// `data` is the bytes `macho` was parsed from: the whole file, or one
-    /// architecture's slice of a fat file.
+    /// architecture's slice of a fat file. Section offsets in the result are
+    /// relative to `data`.
     fn parse_single_macho(&self, macho: &MachO, data: &[u8]) -> Result<ContainerInfo> {
         let sections = self.extract_sections(macho)?;
         let symbols = symtab::read_symbols(macho, data);
@@ -219,10 +220,11 @@ impl MachoParser {
         // TODO: Load command strings are not part of the extraction pipeline yet;
         // `stringy::extraction::extract_load_command_strings()` reads them.
 
-        Ok(
-            ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
-                .with_local_symbols(Self::extract_local_symbols(&symbols)),
-        )
+        let info = ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
+            .with_local_symbols(Self::extract_local_symbols(&symbols))
+            .with_relocation_targets(super::relocations::macho_targets(macho, data));
+        let arch = CodeArch::from_macho_cputype(macho.header.cputype);
+        Ok(with_code_references(info, data, arch))
     }
 
     /// Extracts section information from all segments in the Mach-O binary.
@@ -340,16 +342,7 @@ impl MachoParser {
     /// Parse from an already-parsed goblin Mach object (avoids double-parse).
     pub fn parse_from(&self, mach: &Mach, data: &[u8]) -> Result<ContainerInfo> {
         match mach {
-            Mach::Binary(macho) => {
-                let info = self
-                    .parse_single_macho(macho, data)?
-                    .with_relocation_targets(super::relocations::macho_targets(macho, data));
-                let arch = CodeArch::from_macho_cputype(macho.header.cputype);
-                Ok(with_code_references(info, data, arch))
-            }
-            // A fat slice reports section offsets relative to the slice while
-            // strings are extracted from the whole file, so its string
-            // addresses cannot be matched; no targets are collected for it.
+            Mach::Binary(macho) => self.parse_single_macho(macho, data),
             Mach::Fat(fat) => self.parse_fat_binary(fat, data),
         }
     }
@@ -381,10 +374,41 @@ impl MachoParser {
         let arch_data = self.extract_architecture_data(&arch, data)?;
 
         match Object::parse(arch_data)? {
-            Object::Mach(Mach::Binary(macho)) => self.parse_single_macho(&macho, arch_data),
+            Object::Mach(Mach::Binary(macho)) => {
+                let mut info = self.parse_single_macho(&macho, arch_data)?;
+                Self::rebase_to_file(
+                    &mut info.sections,
+                    u64::from(arch.offset),
+                    u64::from(arch.size),
+                );
+                Ok(info)
+            }
             _ => Err(StringyError::ParseError(
                 "Invalid architecture data in fat binary".to_string(),
             )),
+        }
+    }
+
+    /// Turns slice-relative section offsets into file offsets, which is what
+    /// extraction reads from.
+    ///
+    /// A section is first cut at the end of its slice, so that it cannot reach
+    /// the bytes of another architecture. A zero-fill section has no bytes of
+    /// its own to lose, so cutting it is not reported.
+    fn rebase_to_file(sections: &mut [SectionInfo], slice_offset: u64, slice_size: u64) {
+        let mut is_cut = false;
+        for section in sections {
+            let start = section.offset.min(slice_size);
+            let size = section.size.min(slice_size - start);
+            is_cut |= size < section.size && section.has_loaded_data;
+            section.offset = slice_offset + start;
+            section.size = size;
+        }
+        if is_cut {
+            eprintln!(
+                "Warning: a Mach-O section runs past the end of its architecture slice; \
+                 only the part inside the slice is read"
+            );
         }
     }
 
@@ -395,15 +419,18 @@ impl MachoParser {
         data: &'a [u8],
     ) -> Result<&'a [u8]> {
         let offset = arch.offset as usize;
-        let size = arch.size as usize;
 
-        if offset + size <= data.len() {
-            Ok(&data[offset..offset + size])
-        } else {
-            Err(StringyError::ParseError(
-                "Architecture data extends beyond file bounds".to_string(),
-            ))
-        }
+        offset
+            .checked_add(arch.size as usize)
+            .and_then(|end| data.get(offset..end))
+            .ok_or_else(|| {
+                StringyError::ParseError(format!(
+                    "Architecture data at offset {:#x}, size {:#x} extends beyond the {}-byte file",
+                    arch.offset,
+                    arch.size,
+                    data.len()
+                ))
+            })
     }
 }
 

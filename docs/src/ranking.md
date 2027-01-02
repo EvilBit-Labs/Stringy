@@ -73,7 +73,8 @@ A string that is **not** marked may still be used. Only the forms listed under [
 - Executables with no relocation table, which is most that are not position-independent: no relocation evidence
 - ELF binaries that pack their relative relocations (`DT_RELR`), common on current Linux distributions: most pointers are missed
 - Mach-O binaries that use chained fixups (`LC_DYLD_CHAINED_FIXUPS`), common on current arm64 macOS: no relocation evidence
-- Universal (fat) Mach-O binaries, ELF object files (`.o`) and unrecognized formats
+- Architectures after the first in a universal (fat) Mach-O binary, which are not read
+- ELF object files (`.o`) and unrecognized formats
 - Anything run with `--raw`
 
 Code evidence has limits of its own:

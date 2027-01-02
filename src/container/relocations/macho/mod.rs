@@ -212,9 +212,10 @@ fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, Option<String>) {
     (targets, fault)
 }
 
-/// Collects the virtual addresses that a thin Mach-O's rebased pointers hold.
+/// Collects the virtual addresses that a Mach-O's rebased pointers hold.
 ///
-/// `data` must be the bytes `macho` was parsed from.
+/// `data` must be the bytes `macho` was parsed from: the whole file, or one
+/// architecture's slice of a fat file.
 pub(crate) fn macho_targets(macho: &MachO, data: &[u8]) -> Vec<u64> {
     let (targets, fault) = macho_walk(macho, data);
     if let Some(detail) = fault {
