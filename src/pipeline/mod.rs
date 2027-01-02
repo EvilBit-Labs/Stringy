@@ -398,6 +398,12 @@ fn emit_processing_warnings(demangle_failures: usize, classification_failures: u
     }
 }
 
+/// Split off the rows past `limit`, returning the rows to show and how many were cut.
+fn apply_row_limit(strings: &[FoundString], limit: Option<usize>) -> (&[FoundString], usize) {
+    let shown = limit.map_or(strings.len(), |n| n.min(strings.len()));
+    (&strings[..shown], strings.len() - shown)
+}
+
 /// Format and print the final output.
 fn emit_output(
     strings: &[FoundString],
@@ -406,6 +412,11 @@ fn emit_output(
     total_count: usize,
     elapsed: std::time::Duration,
 ) -> crate::types::Result<()> {
+    // Top tags describe every matching row, not only those the limit shows.
+    let top_tags = config
+        .show_summary
+        .then(|| OutputMetadata::compute_top_tags(strings, 5));
+    let (strings, hidden_count) = apply_row_limit(strings, config.row_limit);
     let filtered_count = strings.len();
 
     let mut metadata = OutputMetadata::new(
@@ -416,10 +427,10 @@ fn emit_output(
     )
     .with_show_summary(config.show_summary)
     .with_binary_format(container_info.format)
-    .with_analysis_duration(elapsed);
+    .with_analysis_duration(elapsed)
+    .with_hidden_strings(hidden_count);
 
-    if config.show_summary {
-        let top_tags = OutputMetadata::compute_top_tags(strings, 5);
+    if let Some(top_tags) = top_tags {
         metadata = metadata.with_top_tags(top_tags);
     }
 

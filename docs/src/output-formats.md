@@ -22,6 +22,7 @@ Features:
 - **Truncation**: Long strings are truncated with `...` indicator
 - **Sorting**: Results sorted by score (highest first)
 - **Alignment**: Columns properly aligned for readability
+- **Row limit**: 100 rows by default, followed by a count of the rest (see [Default Row Limit](./cli.md#default-row-limit))
 
 ### Plain Text (Piped / Non-TTY)
 

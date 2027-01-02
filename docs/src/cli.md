@@ -24,13 +24,25 @@ stringy [OPTIONS] -        # read from stdin
 | Option            | Description                                                                                                                 | Default |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `--min-len N`     | Minimum string length (must be >= 1)                                                                                        | 4       |
-| `--top N`         | Limit to top N strings by score (applied after all filters)                                                                 | -       |
+| `--top N`         | Limit to top N strings by score (applied after all filters); see [Default Row Limit](#default-row-limit)                    | -       |
 | `--enc ENCODING`  | Filter by encoding: `ascii`, `utf8`, `utf16`, `utf16le`, `utf16be`                                                          | all     |
 | `--only-tags TAG` | Include strings with any of these tags (OR); repeatable                                                                     | all     |
 | `--no-tags TAG`   | Exclude strings with any of these tags; repeatable. A tag also in the resolved include set fails validation                 | none    |
 | `--imports`       | Shorthand for `--only-tags import`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` (fails on overlap)    | all     |
 | `--exports`       | Shorthand for `--only-tags export`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` (fails on overlap)    | all     |
 | `--symbols`       | Shorthand for `--only-tags demangled`; conflicts with `--only-tags`/`--raw`, compatible with `--no-tags` (fails on overlap) | all     |
+
+### Default Row Limit
+
+When stdout is a terminal, the table shows the 100 highest-scoring rows and then one line saying how many more there are. To see them, pass `--top N` with a larger N, or pipe or redirect the output:
+
+```bash
+stringy binary               # terminal: 100 rows
+stringy --top 5000 binary    # terminal: up to 5000 rows
+stringy binary | less        # every row
+```
+
+`--raw`, `--json`, `--yara` and piped or redirected output are never limited by default. Filters such as `--only-tags` are applied first, so the limit counts matching rows. `--summary` reports the rows shown, and counts its top tags over every matching row.
 
 ### Mode Flags
 

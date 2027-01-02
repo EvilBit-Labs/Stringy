@@ -210,7 +210,7 @@ stringy --only-tags url --json binary | jq -r '.text' | sort -u
 
 ### Performance Considerations
 
-- Use `--top N` to limit output for large binaries
+- A terminal shows 100 rows by default; use `--top N` for more or fewer, or pipe the output for all of them
 - Use `--enc` to restrict to a single encoding
 - Consider `--min-len` to reduce noise
 

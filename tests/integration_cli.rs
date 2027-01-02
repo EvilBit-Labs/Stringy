@@ -15,6 +15,18 @@ fn cli_accepts_binary_file() {
 }
 
 #[test]
+fn test_cli_piped_output_is_not_bounded() {
+    let assert = stringy()
+        .arg("tests/fixtures/test_binary_elf")
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
+    assert!(stdout.lines().count() > 100);
+    assert!(!stdout.contains("(use --top N or pipe the output"));
+}
+
+#[test]
 fn cli_json_output() {
     let assert = stringy()
         .args(["tests/fixtures/test_binary_elf", "--json"])

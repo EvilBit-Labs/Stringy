@@ -146,3 +146,29 @@ fn version_row_with_a_port_is_still_tagged_ipv4() {
 
     assert!(strings[0].tags.contains(&Tag::IPv4));
 }
+
+#[test]
+fn test_apply_row_limit_boundaries() {
+    use crate::types::{Encoding, StringSource};
+
+    let row = |text: &str| {
+        FoundString::new(
+            text.to_string(),
+            Encoding::Utf8,
+            0,
+            4,
+            StringSource::SectionData,
+        )
+    };
+    let rows = [row("one1"), row("two2"), row("thr3")];
+    let cut = |limit| {
+        let (shown, hidden) = apply_row_limit(&rows, limit);
+        (shown.len(), hidden)
+    };
+
+    assert_eq!(cut(None), (3, 0));
+    assert_eq!(cut(Some(4)), (3, 0));
+    assert_eq!(cut(Some(3)), (3, 0));
+    assert_eq!(cut(Some(2)), (2, 1));
+    assert_eq!(apply_row_limit(&rows, Some(2)).0[0].text, "one1");
+}
