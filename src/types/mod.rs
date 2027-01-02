@@ -196,6 +196,11 @@ pub struct ContainerInfo {
     /// the address, not proof. Empty when this build has no sweep for the
     /// architecture, for fat Mach-O and for `ElfParser::parse_from`.
     pub code_reference_targets: Vec<u64>,
+    /// Symbols the binary defines but does not export (Mach-O only)
+    ///
+    /// Collected whether or not they are shown: extraction turns them into
+    /// rows only when `ExtractionConfig::include_local_symbols` is set.
+    pub local_symbols: Vec<LocalSymbolInfo>,
 }
 
 /// Binary format types
@@ -267,6 +272,19 @@ pub struct ExportInfo {
     pub address: u64,
     /// Export ordinal (if available)
     pub ordinal: Option<u16>,
+}
+
+/// A symbol the binary defines but does not export
+///
+/// This struct is marked `#[non_exhaustive]` to allow adding new fields without breaking
+/// downstream code. Use `LocalSymbolInfo::new()` to construct instances.
+#[non_exhaustive]
+#[derive(Debug, Clone)]
+pub struct LocalSymbolInfo {
+    /// Name of the symbol
+    pub name: String,
+    /// Address of the symbol
+    pub address: u64,
 }
 
 /// Type of PE resource

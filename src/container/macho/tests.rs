@@ -153,6 +153,20 @@ fn common_symbol_is_not_an_import() {
 }
 
 #[test]
+fn local_and_private_extern_symbols_are_local() {
+    assert!(MachoParser::is_local_symbol(&nlist(0x0e, 1, 0x1000)));
+    assert!(MachoParser::is_local_symbol(&nlist(0x1f, 1, 0x1000)));
+}
+
+#[test]
+fn exports_imports_and_stabs_are_not_local() {
+    assert!(!MachoParser::is_local_symbol(&nlist(0x0f, 1, 0x1000)));
+    assert!(!MachoParser::is_local_symbol(&nlist(0x01, 0, 0)));
+    assert!(!MachoParser::is_local_symbol(&nlist(0x24, 1, 0x1000)));
+    assert!(!MachoParser::is_local_symbol(&nlist(0x64, 0, 0)));
+}
+
+#[test]
 fn test_meaningful_symbol_detection() {
     // Meaningful symbols
     assert!(MachoParser::is_meaningful_symbol("main"));

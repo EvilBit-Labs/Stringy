@@ -1,7 +1,7 @@
 //! Constructors and builder methods for container-related types
 
 use super::{
-    ContainerInfo, ExportInfo, ImportInfo, ResourceMetadata, ResourceStringEntry,
+    ContainerInfo, ExportInfo, ImportInfo, LocalSymbolInfo, ResourceMetadata, ResourceStringEntry,
     ResourceStringTable, ResourceType, SectionInfo, SectionType,
 };
 
@@ -26,7 +26,15 @@ impl ContainerInfo {
             resources,
             relocation_targets: Vec::new(),
             code_reference_targets: Vec::new(),
+            local_symbols: Vec::new(),
         }
+    }
+
+    /// Sets the symbols the binary defines but does not export
+    #[must_use]
+    pub fn with_local_symbols(mut self, local_symbols: Vec<LocalSymbolInfo>) -> Self {
+        self.local_symbols = local_symbols;
+        self
     }
 
     /// Sets the addresses that address-forming instructions produce
@@ -152,6 +160,14 @@ impl ExportInfo {
     pub fn with_ordinal(mut self, ordinal: u16) -> Self {
         self.ordinal = Some(ordinal);
         self
+    }
+}
+
+impl LocalSymbolInfo {
+    /// Create a new `LocalSymbolInfo` instance
+    #[must_use]
+    pub fn new(name: String, address: u64) -> Self {
+        Self { name, address }
     }
 }
 

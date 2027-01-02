@@ -1,8 +1,8 @@
 use crate::container::ContainerParser;
 use crate::container::code_refs::{CodeArch, with_code_references};
 use crate::types::{
-    BinaryFormat, ContainerInfo, ExportInfo, ImportInfo, Result, SectionInfo, SectionType,
-    StringyError,
+    BinaryFormat, ContainerInfo, ExportInfo, ImportInfo, LocalSymbolInfo, Result, SectionInfo,
+    SectionType, StringyError,
 };
 use goblin::Object;
 use goblin::mach::symbols::{N_PEXT, Nlist};
@@ -179,6 +179,29 @@ impl MachoParser {
         Self::is_defined_symbol(nlist) && nlist.is_global() && nlist.n_type & N_PEXT == 0
     }
 
+    /// Collects the symbols the binary defines but does not export.
+    ///
+    /// Local and private extern symbols land here. Stabs never do.
+    fn extract_local_symbols(&self, macho: &MachO) -> Vec<LocalSymbolInfo> {
+        let Some(symbols) = &macho.symbols else {
+            return Vec::new();
+        };
+
+        symbols
+            .iter()
+            .flatten()
+            .filter(|(name, nlist)| {
+                Self::is_local_symbol(nlist) && Self::is_meaningful_symbol(name)
+            })
+            .map(|(name, nlist)| LocalSymbolInfo::new(name.to_string(), nlist.n_value))
+            .collect()
+    }
+
+    /// Checks if a symbol is defined by this file but not exported.
+    fn is_local_symbol(nlist: &Nlist) -> bool {
+        Self::is_defined_symbol(nlist) && !Self::is_export_symbol(nlist)
+    }
+
     /// Checks if a symbol is defined by this file: not a stab and not an import.
     fn is_defined_symbol(nlist: &Nlist) -> bool {
         !nlist.is_stab() && !Self::is_import_symbol(nlist)
@@ -201,13 +224,10 @@ impl MachoParser {
         // TODO: Load command strings will be integrated into the main extraction pipeline
         // once it's built. Use `stringy::extraction::extract_load_command_strings()` when ready.
 
-        Ok(ContainerInfo::new(
-            BinaryFormat::MachO,
-            sections,
-            imports,
-            exports,
-            None,
-        ))
+        Ok(
+            ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
+                .with_local_symbols(self.extract_local_symbols(macho)),
+        )
     }
 
     /// Extracts section information from all segments in the Mach-O binary.
