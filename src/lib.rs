@@ -24,7 +24,7 @@
 //! use stringy::pipeline::{Pipeline, PipelineConfig};
 //! use std::path::Path;
 //!
-//! let config = PipelineConfig::default();
+//! let config = PipelineConfig::new("binary".to_string());
 //! let pipeline = Pipeline::new(config);
 //! pipeline.run(Path::new("binary")).expect("pipeline failed");
 //! ```

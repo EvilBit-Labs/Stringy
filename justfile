@@ -153,6 +153,8 @@ test:
 [group('test')]
 test-ci:
     {{ mise_exec }} cargo nextest run --workspace --all-features --no-capture
+    # nextest does not run doc tests
+    {{ mise_exec }} cargo test --workspace --all-features --doc
 
 # Run tests with the optional decoders (disasm-x86, disasm-arm64) compiled out
 [group('test')]
