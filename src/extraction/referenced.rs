@@ -22,8 +22,8 @@ pub(super) const MIN_CODE_REFERENCED_CHARS: usize = 4;
 
 /// Whether the strings scanned from `section` can be pointer targets.
 ///
-/// Zero-fill and unmapped sections are scanned from whatever file bytes sit
-/// at their offset, yet carry addresses that overlap other sections' targets.
+/// Unmapped sections are scanned from the file bytes at their offset, yet
+/// carry addresses that overlap other sections' targets.
 /// Code is excluded because relocated pointers also target functions, jump
 /// tables and stubs, and the bytes decoded there are instructions, not text.
 pub(super) fn can_hold_referenced_strings(section: &SectionInfo) -> bool {
