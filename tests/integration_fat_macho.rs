@@ -44,6 +44,21 @@ fn run(data: &[u8]) -> (Vec<Value>, String) {
     (rows, String::from_utf8_lossy(&output.stderr).into_owned())
 }
 
+/// The thin fixture with one section's size patched to run past the file.
+fn with_oversized_section(section: &str, segment: &str) -> Vec<u8> {
+    let mut thin = std::fs::read(FIXTURE).expect("fixture must exist");
+    // `sectname` and `segname` of the section header; `size` is 40 bytes in.
+    let mut name = [0_u8; 32];
+    name[..section.len()].copy_from_slice(section.as_bytes());
+    name[16..16 + segment.len()].copy_from_slice(segment.as_bytes());
+    let header = thin
+        .windows(name.len())
+        .position(|window| window == name)
+        .expect("fixture must have the section header");
+    thin[header + 40..header + 48].copy_from_slice(&u64::from(u32::MAX).to_le_bytes());
+    thin
+}
+
 fn pointed_at(rows: &[Value]) -> &Value {
     rows.iter()
         .find(|row| row["text"] == POINTED_AT)
@@ -71,16 +86,7 @@ fn test_run_fat_macho_rows_carry_file_offsets_and_referenced() {
 #[test]
 fn test_run_fat_macho_section_past_its_slice_is_cut_and_warns() {
     const MARKER: &str = "Outside.The.Slice.Marker";
-    let mut thin = std::fs::read(FIXTURE).expect("fixture must exist");
-    // `sectname` and `segname` of the section header; `size` is 40 bytes in.
-    let mut name = [0_u8; 32];
-    name[..9].copy_from_slice(b"__cstring");
-    name[16..22].copy_from_slice(b"__TEXT");
-    let header = thin
-        .windows(name.len())
-        .position(|window| window == name)
-        .expect("fixture must have a __cstring header");
-    thin[header + 40..header + 48].copy_from_slice(&u64::from(u32::MAX).to_le_bytes());
+    let thin = with_oversized_section("__cstring", "__TEXT");
 
     let (rows, stderr) = run(&fat(&thin, MARKER.as_bytes()));
 
@@ -91,4 +97,32 @@ fn test_run_fat_macho_section_past_its_slice_is_cut_and_warns() {
             .any(|row| row["text"].as_str().is_some_and(|t| t.contains(MARKER)))
     );
     assert!(stderr.contains(CUT_WARNING), "{stderr}");
+}
+
+/// A zero-fill section is usually larger than its slice's bytes, so cutting
+/// it is not worth a warning.
+#[test]
+fn test_run_fat_macho_oversized_zero_fill_section_does_not_warn() {
+    let thin = with_oversized_section("__bss", "__DATA");
+
+    let (rows, stderr) = run(&fat(&thin, &[]));
+
+    assert_eq!(pointed_at(&rows)["referenced"], true);
+    assert!(!stderr.contains(CUT_WARNING), "{stderr}");
+}
+
+#[test]
+fn test_run_fat_macho_slice_past_the_file_reports_the_extent() {
+    let thin = std::fs::read(FIXTURE).expect("fixture must exist");
+    let mut data = fat(&thin, &[]);
+    data.pop();
+
+    let (_, stderr) = run(&data);
+
+    let extent = format!(
+        "offset 0x1000, size {:#x} extends beyond the {}-byte file",
+        thin.len(),
+        data.len()
+    );
+    assert!(stderr.contains(&extent), "{stderr}");
 }

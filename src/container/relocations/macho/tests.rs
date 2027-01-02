@@ -202,6 +202,10 @@ fn test_parse_fat_macho_matches_thin_with_file_relative_offsets() {
         );
         assert!(!thin_info.relocation_targets.is_empty(), "{fixture}");
         assert_eq!(fat_info.relocation_targets, thin_info.relocation_targets);
+        // The x86-64 fixture has no code targets without its decoder.
+        if cfg!(feature = "disasm-x86") || fixture.ends_with("arm64") {
+            assert!(!thin_info.code_reference_targets.is_empty(), "{fixture}");
+        }
         assert_eq!(
             fat_info.code_reference_targets,
             thin_info.code_reference_targets

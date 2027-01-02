@@ -371,7 +371,14 @@ impl MachoParser {
         })?;
 
         let arch = arch?;
-        let arch_data = self.extract_architecture_data(&arch, data)?;
+        let arch_data = fat_slice(&arch, data).ok_or_else(|| {
+            StringyError::ParseError(format!(
+                "Architecture data at offset {:#x}, size {:#x} extends beyond the {}-byte file",
+                arch.offset,
+                arch.size,
+                data.len()
+            ))
+        })?;
 
         match Object::parse(arch_data)? {
             Object::Mach(Mach::Binary(macho)) => {
@@ -411,27 +418,13 @@ impl MachoParser {
             );
         }
     }
+}
 
-    /// Extracts architecture-specific data from a fat binary.
-    fn extract_architecture_data<'a>(
-        &self,
-        arch: &goblin::mach::fat::FatArch,
-        data: &'a [u8],
-    ) -> Result<&'a [u8]> {
-        let offset = arch.offset as usize;
-
-        offset
-            .checked_add(arch.size as usize)
-            .and_then(|end| data.get(offset..end))
-            .ok_or_else(|| {
-                StringyError::ParseError(format!(
-                    "Architecture data at offset {:#x}, size {:#x} extends beyond the {}-byte file",
-                    arch.offset,
-                    arch.size,
-                    data.len()
-                ))
-            })
-    }
+/// The bytes of one architecture's slice of a fat file, or `None` when its
+/// declared extent does not lie inside the file.
+pub(crate) fn fat_slice<'a>(arch: &goblin::mach::fat::FatArch, data: &'a [u8]) -> Option<&'a [u8]> {
+    let offset = arch.offset as usize;
+    data.get(offset..offset.checked_add(arch.size as usize)?)
 }
 
 mod symtab;
