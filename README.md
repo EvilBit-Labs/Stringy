@@ -61,6 +61,9 @@ stringy --raw target_binary
 stringy --only-tags build-info target_binary
 stringy --skip-dwarf target_binary
 
+# Mach-O: also list the names of local (non-exported) symbols
+stringy --local-symbols target_binary
+
 # Debug and summary modes
 stringy --debug target_binary
 stringy --summary target_binary

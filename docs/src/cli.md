@@ -40,6 +40,14 @@ stringy [OPTIONS] -        # read from stdin
 | `--summary` | Append summary block (TTY table mode only); conflicts with `--json`, `--yara`                                                                                          |
 | `--debug`   | Include score-breakdown fields (`section_weight`, `semantic_boost`, `noise_penalty`) in JSON output; conflicts with `--raw`                                            |
 
+### Symbols (Mach-O)
+
+| Option            | Description                                                         | Default |
+| ----------------- | ------------------------------------------------------------------- | ------- |
+| `--local-symbols` | Also list the names of symbols the file defines but does not export | -       |
+
+The `export` tag marks only the symbols a Mach-O file really exports, and `import` only the ones it imports. Every other symbol the file defines (a static function, a private extern symbol) is left out by default, and `--local-symbols` adds them back as rows with no `export` or `import` tag. Debug entries in the symbol table are never listed. The flag works with `--raw` and does nothing for ELF, PE or unrecognized input. See [Binary Formats](./binary-formats.md#symbol-classification).
+
 ### Debug Info (ELF)
 
 | Option                | Description                                                                                                                        | Default |

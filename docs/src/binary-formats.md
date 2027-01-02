@@ -360,6 +360,21 @@ Used on macOS and iOS for executables, frameworks, and libraries.
 - **Fat Binaries**: Multi-architecture support
 - **String Pools**: Centralized string storage in `__cstring`
 
+### Symbol Classification
+
+The Mach-O symbol table holds exported symbols, imported symbols, local symbols and debug entries (stabs) side by side. Stringy reads each entry's type byte to tell them apart:
+
+| Entry                                            | Default             | With `--local-symbols` |
+| ------------------------------------------------ | ------------------- | ---------------------- |
+| Debug entry (stab)                               | no row              | no row                 |
+| Undefined symbol                                 | row tagged `import` | row tagged `import`    |
+| Defined, external, not private extern            | row tagged `export` | row tagged `export`    |
+| Any other defined symbol (local, private extern) | no row              | untagged row           |
+
+A row added by `--local-symbols` has source `LocalSymbol`, offset 0 and the symbol's address. When a local symbol has the same name as an export, the two share one row and it stays tagged `export`.
+
+Exports come from the symbol table only: the export trie (`LC_DYLD_INFO`, `LC_DYLD_EXPORTS_TRIE`) is not read, so a stripped file can list fewer exports than it has. The source file paths that debug entries hold are not shown.
+
 ### Load Command Processing
 
 Mach-O load commands contain valuable strings:
