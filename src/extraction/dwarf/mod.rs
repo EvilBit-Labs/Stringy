@@ -414,21 +414,27 @@ fn charge_abbreviations<'a>(
     // Charged even when the table is cut short: every unit that names it
     // would otherwise scan it again for free.
     out.charge(start.saturating_sub(table.len()))?;
+    // gimli keeps the whole table in memory, at several times its file size.
+    out.charge(*scanned.as_ref().unwrap_or(&0))?;
     // Only a scan that ran off the cut window is the limit; any other error
     // is damage in the table itself.
     let ran_out = matches!(scanned, Err(gimli::Error::UnexpectedEof(_))) || table.is_empty();
     if is_cut && ran_out {
         return Err(StopReason::Budget);
     }
-    Ok(scanned?)
+    scanned.map(drop).map_err(StopReason::from)
 }
 
-fn scan_abbreviations(table: &mut Slice<'_>) -> gimli::Result<()> {
+/// Scans one abbreviation table and returns the memory gimli needs to hold it.
+fn scan_abbreviations(table: &mut Slice<'_>) -> gimli::Result<usize> {
+    let mut storage = 0_usize;
     // gimli accepts a table that ends without its closing zero.
     while !table.is_empty() && table.read_uleb128()? != 0 {
         table.read_uleb128()?; // tag
         table.read_u8()?; // has children
+        storage = storage.saturating_add(size_of::<gimli::Abbreviation>());
         loop {
+            storage = storage.saturating_add(size_of::<gimli::AttributeSpecification>());
             let (name, form) = (table.read_uleb128()?, table.read_uleb128()?);
             if form == u64::from(gimli::DW_FORM_implicit_const.0) {
                 table.read_sleb128()?;
@@ -438,5 +444,5 @@ fn scan_abbreviations(table: &mut Slice<'_>) -> gimli::Result<()> {
             }
         }
     }
-    Ok(())
+    Ok(storage)
 }

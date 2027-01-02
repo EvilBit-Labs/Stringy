@@ -218,6 +218,18 @@ fn test_read_sections_charges_a_shared_abbreviation_table_to_every_unit() {
 }
 
 #[test]
+fn test_read_sections_charges_the_memory_an_abbreviation_table_needs() {
+    // Declaration 2 is never used: 10,000 attributes in 20,000 bytes, which
+    // fits the limit as file bytes but not as the table gimli builds from it.
+    let padding = [&[2, 0x24, 0][..], &EXTERNAL_FLAG.repeat(10_000), &[0, 0]].concat();
+    let abbrev = [&[1, 0x11, 0, 0, 0][..], &padding, &[0]].concat();
+
+    let rows = read_units(&abbrev, &[&[1]], (".debug_str", &[]), SMALL_LIMIT);
+
+    assert_eq!(rows.stopped, Some(StopReason::Budget));
+}
+
+#[test]
 fn test_read_sections_charges_each_new_row_to_the_budget() {
     // 1000 variables with distinct four-byte inline names: a unit of about
     // 6 KiB whose rows take far more memory than that.
