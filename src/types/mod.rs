@@ -160,6 +160,8 @@ pub enum StringSource {
     LoadCommand,
     /// String from debug information
     DebugInfo,
+    /// Name of a symbol the binary defines but does not export
+    LocalSymbol,
 }
 
 /// Information about a container (binary file)

@@ -282,8 +282,15 @@ mod tests {
                 1,
                 StringSource::SectionName,
             ),
+            FoundString::new(
+                "h".to_string(),
+                Encoding::Ascii,
+                7,
+                1,
+                StringSource::LocalSymbol,
+            ),
         ];
-        let output = format_json(&strings, &make_metadata(7)).expect("Formatting should succeed");
+        let output = format_json(&strings, &make_metadata(8)).expect("Formatting should succeed");
         let lines: Vec<&str> = output.lines().collect();
         assert_eq!(parse_line(lines[0])["source"], "SectionData");
         assert_eq!(parse_line(lines[1])["source"], "ImportName");
@@ -292,6 +299,7 @@ mod tests {
         assert_eq!(parse_line(lines[4])["source"], "LoadCommand");
         assert_eq!(parse_line(lines[5])["source"], "DebugInfo");
         assert_eq!(parse_line(lines[6])["source"], "SectionName");
+        assert_eq!(parse_line(lines[7])["source"], "LocalSymbol");
     }
 
     #[test]

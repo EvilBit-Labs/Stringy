@@ -356,5 +356,6 @@ fn test_cli_help_shows_the_dwarf_flags() {
         .assert()
         .success()
         .stdout(predicate::str::contains("--skip-dwarf"))
+        .stdout(predicate::str::contains("--local-symbols"))
         .stdout(predicate::str::contains("--max-dwarf-size <MB>"));
 }

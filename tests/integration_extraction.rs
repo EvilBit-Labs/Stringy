@@ -365,6 +365,7 @@ fn test_extraction_config_defaults() {
     assert!(config.scan_code_sections);
     assert!(!config.include_debug);
     assert!(config.read_dwarf);
+    assert!(!config.include_local_symbols);
     assert_eq!(config.max_dwarf_bytes, 100 * 1024 * 1024);
     assert_eq!(config.section_priority.len(), 3);
     assert!(config.section_priority.contains(&SectionType::StringData));

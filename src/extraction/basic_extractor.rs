@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::classification::extract_symbol_strings;
+use crate::classification::{ImportClassifier, extract_symbol_strings};
 use crate::types::{
     BinaryFormat, ContainerInfo, Encoding, FoundString, ReferenceKind, Result, SectionInfo,
     SectionType, StringSource,
@@ -98,6 +98,14 @@ fn collect_all_strings(
     // .idata) shares the dedup key and merges into the single tagged row.
     if config.include_symbols {
         all_strings.extend(extract_symbol_strings(container_info));
+        // After the import and export rows: deduplication keeps the first
+        // occurrence's source and tags, so an export that shares its name
+        // with a local symbol stays an export.
+        if config.include_local_symbols {
+            all_strings.extend(
+                ImportClassifier::new().process_local_symbols(&container_info.local_symbols),
+            );
+        }
     }
 
     // PE resource strings come from parsed structures, not byte scanning, so

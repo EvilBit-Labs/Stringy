@@ -18,6 +18,12 @@ fn test_extraction_config_default() {
     assert_eq!(config.max_dwarf_bytes, 100 * 1024 * 1024);
     assert_eq!(config.section_priority.len(), 3);
     assert!(config.include_symbols);
+    assert!(!config.include_local_symbols);
+    assert!(
+        config
+            .with_include_local_symbols(true)
+            .include_local_symbols
+    );
 }
 
 #[test]

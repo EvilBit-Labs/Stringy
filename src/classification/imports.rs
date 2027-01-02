@@ -22,8 +22,8 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use crate::types::{
-    BinaryFormat, ContainerInfo, Encoding, ExportInfo, FoundString, ImportInfo, SectionInfo,
-    StringSource, Tag,
+    BinaryFormat, ContainerInfo, Encoding, ExportInfo, FoundString, ImportInfo, LocalSymbolInfo,
+    SectionInfo, StringSource, Tag,
 };
 
 /// Crypto-related API names. Matching imports gain [`Tag::Crypto`].
@@ -181,6 +181,29 @@ impl ImportClassifier {
                 }
 
                 found
+            })
+            .collect()
+    }
+
+    /// Convert local symbols into untagged `FoundString`s.
+    ///
+    /// A local symbol is one the binary defines but does not export, so its
+    /// row carries neither [`Tag::Export`] nor [`Tag::Import`]. The symbol's
+    /// address goes in `rva`; there is no file offset.
+    #[must_use]
+    pub fn process_local_symbols(&self, local_symbols: &[LocalSymbolInfo]) -> Vec<FoundString> {
+        local_symbols
+            .iter()
+            .map(|symbol| {
+                let length = symbol.name.len() as u32;
+                FoundString::new(
+                    symbol.name.clone(),
+                    Encoding::Utf8,
+                    0,
+                    length,
+                    StringSource::LocalSymbol,
+                )
+                .with_rva(symbol.address)
             })
             .collect()
     }
