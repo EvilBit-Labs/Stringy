@@ -68,7 +68,7 @@ A Rust binary carries the source paths of its dependencies and of the standard l
 
 Either path separator is accepted. The string must also end in `.rs`, except on a `build-info` row, whose build directories and compilation unit names count too.
 
-Such a string scores 20 minus any noise penalty: its section weight, tag boosts and referenced boost do not apply, including the `build-info` boost. The row is still listed and keeps its tags. Your program's own paths are not affected.
+Such a string scores 20 minus any noise penalty: its section weight, tag boosts and referenced boost do not apply, including the `build-info` boost. The row is still listed and keeps its tags. The match goes by path alone. Your program's own sources rank as before when built from an ordinary checkout, but a program built from a cargo registry or git checkout (as `cargo install` does) has its own source paths ranked low too.
 
 ### Referenced Strings
 
