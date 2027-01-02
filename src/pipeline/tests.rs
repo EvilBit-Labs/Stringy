@@ -172,3 +172,36 @@ fn test_apply_row_limit_boundaries() {
     assert_eq!(cut(Some(2)), (2, 1));
     assert_eq!(apply_row_limit(&rows, Some(2)).0[0].text, "one1");
 }
+
+#[test]
+fn test_output_view_counts_summary_tags_over_hidden_rows() {
+    use crate::types::{Encoding, StringSource, Tag};
+
+    let row = |text: &str| {
+        FoundString::new(
+            text.to_string(),
+            Encoding::Utf8,
+            0,
+            4,
+            StringSource::SectionData,
+        )
+        .with_tags(vec![Tag::Url])
+    };
+    let rows = [row("one1"), row("two2"), row("thr3")];
+    let config = PipelineConfig::new("bin".to_string())
+        .with_show_summary(true)
+        .with_row_limit(1);
+
+    let (shown, metadata) = output_view(
+        &rows,
+        &config,
+        BinaryFormat::Elf,
+        3,
+        std::time::Duration::ZERO,
+    );
+
+    assert_eq!(shown.len(), 1);
+    assert_eq!(metadata.filtered_strings, 1);
+    assert_eq!(metadata.hidden_strings, 2);
+    assert_eq!(metadata.top_tags, vec![(Tag::Url, 3)]);
+}
