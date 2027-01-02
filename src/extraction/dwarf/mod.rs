@@ -106,6 +106,11 @@ fn debug_sections(data: &[u8]) -> Option<(Sections<'_>, RunTimeEndian, bool)> {
         let Some(name) = elf.shdr_strtab.get_at(header.sh_name) else {
             continue;
         };
+        // Legacy GNU compression renames a section `.zdebug_*`, and only the
+        // sections it shrinks, so one such name means the set is incomplete.
+        if name.starts_with(".zdebug_") {
+            return None;
+        }
         if !name.starts_with(".debug_") || header.sh_type == SHT_NOBITS {
             continue;
         }

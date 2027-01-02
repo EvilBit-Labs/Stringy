@@ -387,6 +387,14 @@ fn test_extract_dwarf_strings_skips_relocatable_objects_and_compressed_debug_sec
     compressed[flags_at..flags_at + 8].copy_from_slice(&u64::from(SHF_COMPRESSED).to_le_bytes());
     // A compressed section the reader depends on, beside plain `.debug_info`.
     let flags_at = section_header_at(&data, ".debug_str") + 8;
+    // Legacy GNU compression renames a section `.zdebug_*`, and only the
+    // sections it shrinks, so plain and renamed sections sit side by side.
+    let mut gnu_compressed = data.clone();
+    let name_at = gnu_compressed
+        .windows(14)
+        .rposition(|name| name == b".debug_abbrev\0")
+        .expect("section name must exist");
+    gnu_compressed[name_at..name_at + 13].copy_from_slice(b".zdebug_abbre");
     let mut compressed_strings = data;
     compressed_strings[flags_at..flags_at + 8]
         .copy_from_slice(&u64::from(SHF_COMPRESSED).to_le_bytes());
@@ -395,6 +403,7 @@ fn test_extract_dwarf_strings_skips_relocatable_objects_and_compressed_debug_sec
         ("relocatable", relocatable),
         ("compressed", compressed),
         ("compressed strings", compressed_strings),
+        ("GNU compressed", gnu_compressed),
     ];
     for (case, data) in cases {
         let rows = extract_dwarf_strings(&data, NO_LIMIT);
