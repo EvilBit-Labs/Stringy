@@ -27,6 +27,11 @@ pub(super) fn is_toolchain_path(text: &str, is_parsed: bool) -> bool {
         || path.contains("/lib/rustlib/src/rust/")
         // Where the standard library's own dependencies are remapped to.
         || path.starts_with("/rust/deps/")
+        // The same, as rustc 1.100 and 1.101 name it.
+        || path.strip_prefix("/cargo/registry/").is_some_and(|rest| {
+            let hash = rest.split('/').next().unwrap_or_default();
+            hash.len() == SOURCE_HASH_LEN && looks_like_hex(hash)
+        })
         || path.strip_prefix("/rustc/").is_some_and(|rest| {
             let hash = rest.split('/').next().unwrap_or_default();
             hash.len() == COMMIT_HASH_LEN && looks_like_hex(hash)

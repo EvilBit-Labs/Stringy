@@ -337,6 +337,8 @@ fn test_calculate_score_toolchain_path_is_demoted() {
         r"/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library\alloc\src\string.rs",
         "/home/u/.rustup/toolchains/stable/lib/rustlib/src/rust/library/std/src/io/mod.rs",
         "/rust/deps/gimli-0.32.3/src/read/unit.rs",
+        // The same dependencies as rustc 1.100 and 1.101 name them.
+        "/cargo/registry/25cdd57fae9f0462/gimli-0.34.0/src/read/line.rs",
     ];
     for path in paths {
         let row = score_of(path, vec![Tag::FilePath]);
@@ -355,6 +357,7 @@ fn test_calculate_score_toolchain_build_info_is_demoted() {
         "/home/u/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs/@/a.d09e-cgu.0",
         "/rustc/48a229ceaefd4985c50990b14116b6d856af0985",
         "/opt/ch/registry/src/packages.example.com-0123456789abcdef/a-1.0",
+        "/cargo/registry/25cdd57fae9f0462/memchr-2.8.3",
     ];
     for path in paths {
         let row = score_of(path, vec![Tag::BuildInfo, Tag::FilePath]);
@@ -372,6 +375,9 @@ fn test_calculate_score_other_paths_keep_their_boosts() {
         "/home/u/mycargo/git/checkouts/app/src/main.rs",
         "/srv/git/checkouts/app-0123456789abcdef/src/main.rs",
         "/rustc/nightly/library/core/src/lib.rs",
+        // Only the remapped root, followed by a 16 hex digit directory.
+        "/cargo/registry/app/src/main.rs",
+        "/home/u/cargo/registry/25cdd57fae9f0462/app/main.rs",
         // Not a source file: something dropped into a cargo directory.
         "/home/u/.cargo/registry/src/x-0123456789abcdef/payload.sh",
         // A path packed against other program text is not a bare path.

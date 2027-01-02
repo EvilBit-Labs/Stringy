@@ -19,7 +19,8 @@
 //! ```
 //!
 //! A file path into a Rust dependency or the standard library (cargo registry
-//! or git checkout, `/rustc/<hash>`, `/rust/deps`, rust-src) is boilerplate
+//! or git checkout, `/rustc/<hash>`, `/rust/deps`, `/cargo/registry/<hash>`,
+//! rust-src) is boilerplate
 //! when it ends in `.rs` or was read from debug info (`build-info`): it scores
 //! the default section weight with no semantic boost, whatever its section,
 //! other tags or references, so it stays listed but ranks low.

@@ -64,7 +64,7 @@ A Rust binary carries the source paths of its dependencies and of the standard l
 
 - a cargo registry (`registry/src/<name>-<16 hex digits>/`)
 - a cargo git checkout (`git/checkouts/<name>-<16 hex digits>/<commit>`)
-- the standard library or its dependencies (`/rustc/<commit hash>`, `/rust/deps/`, `lib/rustlib/src/rust/`)
+- the standard library or its dependencies (`/rustc/<commit hash>`, `/rust/deps/`, `/cargo/registry/<16 hex digits>/`, `lib/rustlib/src/rust/`)
 
 Either path separator is accepted. The string must also end in `.rs`, except on a `build-info` row, whose build directories and compilation unit names count too.
 
