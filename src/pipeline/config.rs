@@ -124,7 +124,8 @@ pub struct PipelineConfig {
     ///
     /// Applies to every output format and to raw mode. The number of rows cut is
     /// passed on in `OutputMetadata::hidden_strings`, which only the terminal
-    /// table reports. The CLI sets this for terminal table output alone.
+    /// table reports. The CLI sets this for terminal table output alone. A limit of 0
+    /// prints nothing, the count included.
     pub row_limit: Option<usize>,
 }
 

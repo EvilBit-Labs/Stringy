@@ -113,7 +113,8 @@ pub struct OutputMetadata {
     pub format: OutputFormat,
     /// Total number of strings extracted.
     pub total_strings: usize,
-    /// Number of strings after filtering.
+    /// Number of strings passed to the formatter, after filtering and any row
+    /// limit. Rows the limit cut are counted in `hidden_strings`.
     pub filtered_strings: usize,
     /// Optional generated-at timestamp for deterministic outputs.
     ///
