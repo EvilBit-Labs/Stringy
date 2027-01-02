@@ -3,15 +3,6 @@
 
 use crate::classification::looks_like_hex;
 
-/// Directories that hold dependency or standard library sources, with `/` as
-/// the separator. Cargo home is often `.cargo`, but not in every build image.
-const SOURCE_ROOTS: [&str; 4] = [
-    "/.cargo/registry/src/",
-    "/cargo/registry/src/",
-    "/registry/src/index.crates.io-",
-    "/lib/rustlib/src/rust/",
-];
-
 const COMMIT_HASH_LEN: usize = 40;
 const SHORT_COMMIT_LEN: usize = 7;
 const SOURCE_HASH_LEN: usize = 16;
@@ -27,10 +18,13 @@ pub(super) fn is_toolchain_path(text: &str, is_parsed: bool) -> bool {
         return false;
     }
     let path = text.replace('\\', "/");
-    SOURCE_ROOTS.iter().any(|root| path.contains(root))
+    // Cargo home can be called anything, so its directories are known by layout.
+    path.split_once("/registry/src/")
+        .is_some_and(|(_, source)| is_hashed_name(source.split('/').next().unwrap_or_default()))
         || path
             .split_once("/git/checkouts/")
             .is_some_and(|(_, checkout)| is_cargo_checkout(checkout))
+        || path.contains("/lib/rustlib/src/rust/")
         // Where the standard library's own dependencies are remapped to.
         || path.starts_with("/rust/deps/")
         || path.strip_prefix("/rustc/").is_some_and(|rest| {
@@ -40,14 +34,16 @@ pub(super) fn is_toolchain_path(text: &str, is_parsed: bool) -> bool {
 }
 
 /// Whether `path` starts the way cargo lays out a git dependency,
-/// `<name>-<16 hex>/<short commit>`, which holds whatever cargo home is called.
+/// `<name>-<16 hex>/<short commit>`.
 fn is_cargo_checkout(path: &str) -> bool {
     let mut parts = path.split('/');
     let repository = parts.next().unwrap_or_default();
     let commit = parts.next().unwrap_or_default();
-    repository
-        .rsplit_once('-')
+    is_hashed_name(repository) && commit.len() >= SHORT_COMMIT_LEN && looks_like_hex(commit)
+}
+
+/// Whether `name` is `<name>-<16 hex>`, as cargo names a source directory.
+fn is_hashed_name(name: &str) -> bool {
+    name.rsplit_once('-')
         .is_some_and(|(_, hash)| hash.len() == SOURCE_HASH_LEN && looks_like_hex(hash))
-        && commit.len() >= SHORT_COMMIT_LEN
-        && looks_like_hex(commit)
 }

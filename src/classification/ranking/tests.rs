@@ -328,6 +328,7 @@ fn test_calculate_score_toolchain_path_is_demoted() {
         "/home/u/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
         "/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
         "/opt/ch/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
+        "/opt/ch/registry/src/packages.example.com-0123456789abcdef/a-1.0/src/lib.rs",
         r"C:\Users\u\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\a-1.0\src\lib.rs",
         "/home/u/.cargo/git/checkouts/a-0123456789abcdef/0123456/src/lib.rs",
         "/opt/ch/git/checkouts/a-0123456789abcdef/0123456/src/lib.rs",
@@ -353,6 +354,7 @@ fn test_calculate_score_toolchain_build_info_is_demoted() {
         "/home/u/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0",
         "/home/u/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs/@/a.d09e-cgu.0",
         "/rustc/48a229ceaefd4985c50990b14116b6d856af0985",
+        "/opt/ch/registry/src/packages.example.com-0123456789abcdef/a-1.0",
     ];
     for path in paths {
         let row = score_of(path, vec![Tag::BuildInfo, Tag::FilePath]);
@@ -365,16 +367,15 @@ fn test_calculate_score_other_paths_keep_their_boosts() {
     let paths = [
         "/home/u/project/src/main.rs",
         "/opt/rustc/notes.txt",
-        // `cargo` is matched as a whole directory name.
+        // Not the layout cargo gives a registry or a git checkout.
         "/home/u/mycargo/registry/src/app/main.rs",
         "/home/u/mycargo/git/checkouts/app/src/main.rs",
-        // Not the layout cargo gives a git checkout.
         "/srv/git/checkouts/app-0123456789abcdef/src/main.rs",
         "/rustc/nightly/library/core/src/lib.rs",
         // Not a source file: something dropped into a cargo directory.
-        "/home/u/.cargo/registry/src/payload.sh",
+        "/home/u/.cargo/registry/src/x-0123456789abcdef/payload.sh",
         // A path packed against other program text is not a bare path.
-        "/home/u/.cargo/registry/src/x/a.rsconnection refused",
+        "/home/u/.cargo/registry/src/x-0123456789abcdef/a.rsconnection refused",
     ];
     for path in paths {
         let row = score_of(path, vec![Tag::FilePath]);

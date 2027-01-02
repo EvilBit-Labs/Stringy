@@ -62,7 +62,7 @@ When the same text is also found elsewhere in the file, the rows merge. The merg
 
 A Rust binary carries the source paths of its dependencies and of the standard library, mostly for panic messages. There are often hundreds, and they say little about the program itself. A `filepath` string is treated as one of these when it names:
 
-- a cargo registry (a `cargo/` or `.cargo/` directory holding `registry/src/`, or `registry/src/index.crates.io-`)
+- a cargo registry (`registry/src/<name>-<16 hex digits>/`)
 - a cargo git checkout (`git/checkouts/<name>-<16 hex digits>/<commit>`)
 - the standard library or its dependencies (`/rustc/<commit hash>`, `/rust/deps/`, `lib/rustlib/src/rust/`)
 
