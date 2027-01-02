@@ -434,3 +434,49 @@ fn test_basic_extractor_section_filtering() {
     assert_eq!(content.len(), 1);
     assert_eq!(content[0].text, "RoDataTest");
 }
+
+#[test]
+fn test_extract_from_section_without_file_data_yields_nothing() {
+    // One string for each scanner at the recorded range: narrow multibyte,
+    // plain ASCII, and UTF-16LE.
+    let data = "Gr\u{fc}\u{df}e\0AsciiSentinel\0H\0e\0l\0l\0o\0\0\0".as_bytes();
+    let file_backed = SectionInfo::new(
+        ".data".to_string(),
+        0,
+        data.len() as u64,
+        SectionType::StringData,
+        1.0,
+    );
+    let scan = |section: &SectionInfo| {
+        // UTF-8 only, so the ASCII helper cannot answer for the extractor.
+        let config = ExtractionConfig::default().with_enabled_encodings(vec![Encoding::Utf8]);
+        let extracted = BasicExtractor::new()
+            .extract_from_section(data, section, &config)
+            .expect("extraction must succeed");
+        let ascii = crate::extraction::ascii::extract_from_section(
+            section,
+            data,
+            &crate::extraction::ascii::AsciiExtractionConfig::default(),
+            None,
+            false,
+            0.0,
+        );
+        let utf16 = crate::extraction::utf16::extract_from_section(
+            section,
+            data,
+            &crate::extraction::utf16::Utf16ExtractionConfig::default(),
+            None,
+            false,
+            0.0,
+        );
+        [extracted, ascii, utf16]
+    };
+
+    let backed = scan(&file_backed);
+    let fileless = scan(&file_backed.clone().with_file_data(false));
+
+    // Each scanner finds something in these bytes, so its empty result below
+    // is the flag's doing.
+    assert!(backed.iter().all(|rows| !rows.is_empty()), "{backed:?}");
+    assert!(fileless.iter().all(Vec::is_empty), "{fileless:?}");
+}

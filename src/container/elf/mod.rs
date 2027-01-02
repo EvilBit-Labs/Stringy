@@ -360,6 +360,8 @@ impl ElfParser {
             let section_type = Self::classify_section(section, &name);
             let weight = Self::calculate_section_weight(section_type, &name);
 
+            let has_file_data = section.sh_type != goblin::elf::section_header::SHT_NOBITS;
+
             sections.push(
                 SectionInfo::new(
                     name,
@@ -375,10 +377,11 @@ impl ElfParser {
                 .with_writable(
                     section.sh_flags & (goblin::elf::section_header::SHF_WRITE as u64) != 0,
                 )
+                .with_file_data(has_file_data)
                 // The header's address is trusted only when a loadable
                 // segment maps the section's file bytes to it.
                 .with_loaded_data(
-                    section.sh_type != goblin::elf::section_header::SHT_NOBITS
+                    has_file_data
                         && section.sh_flags & (goblin::elf::section_header::SHF_ALLOC as u64) != 0
                         && segments.file_offset(section.sh_addr, section.sh_size)
                             == Some(section.sh_offset),

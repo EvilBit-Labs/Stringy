@@ -263,3 +263,13 @@ fn test_section_info_has_loaded_data_by_default_and_builder_clears() {
 
     assert!(!section.has_loaded_data);
 }
+
+#[test]
+fn test_section_info_has_file_data_by_default_and_builder_clears() {
+    let section = SectionInfo::new(".bss".to_string(), 0, 16, SectionType::Other, 1.0);
+    assert!(section.has_file_data);
+
+    let section = section.with_file_data(false);
+
+    assert!(!section.has_file_data);
+}

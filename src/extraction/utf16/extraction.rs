@@ -6,6 +6,7 @@
 
 use crate::extraction::config::NoiseFilterConfig;
 use crate::extraction::filters::{CompositeNoiseFilter, FilterContext};
+use crate::extraction::util::section_bytes;
 use crate::types::{Encoding, FoundString, SectionInfo, StringSource, StringyError};
 
 use super::ByteOrder;
@@ -289,7 +290,7 @@ fn extract_utf16_strings_with_byte_order(
 ///
 /// # Arguments
 ///
-/// * `section` - Section metadata
+/// * `section` - Section metadata; one without file data yields nothing
 /// * `data` - Raw binary data
 /// * `config` - Extraction configuration
 /// * `noise_filter_config` - Optional noise filter configuration (if None, filtering is skipped)
@@ -311,23 +312,7 @@ pub fn extract_from_section(
     noise_filtering_enabled: bool,
     min_confidence_threshold: f32,
 ) -> Vec<FoundString> {
-    // Calculate section data slice with bounds checking
-    let section_offset = section.offset as usize;
-    let section_size = section.size as usize;
-
-    // Check if section is out of bounds
-    if section_offset >= data.len() {
-        return Vec::new();
-    }
-
-    // Calculate end offset with checked arithmetic
-    let end_offset = section_offset
-        .checked_add(section_size)
-        .unwrap_or(data.len())
-        .min(data.len());
-
-    // Extract section data slice
-    let section_data = &data[section_offset..end_offset];
+    let section_data = section_bytes(section, data);
 
     // Extract strings from section data
     let strings = super::extract_utf16_strings(section_data, config);

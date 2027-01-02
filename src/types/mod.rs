@@ -243,8 +243,12 @@ pub struct SectionInfo {
     /// Whether the section has bytes of its own in the file and is mapped at
     /// run time. False for zero-fill sections such as `.bss` and for ELF
     /// sections without `SHF_ALLOC`, whose addresses say nothing about the
-    /// file bytes scanned at their offset.
+    /// bytes at their offset.
     pub has_loaded_data: bool,
+    /// Whether the section has bytes of its own in the file. False only for
+    /// zero-fill sections (ELF `SHT_NOBITS`, Mach-O zero-fill types), which
+    /// are not scanned for strings.
+    pub has_file_data: bool,
 }
 
 /// Information about an import

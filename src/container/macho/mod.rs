@@ -269,6 +269,7 @@ impl MachoParser {
         let section_type = Self::classify_section(segment_name, section_name);
         let weight = Self::calculate_section_weight(section_type, segment_name, section_name);
         let full_name = Self::format_section_name(segment_name, section_name);
+        let has_file_data = !Self::is_zero_fill_section(section.flags);
 
         Some(
             SectionInfo::new(
@@ -284,7 +285,8 @@ impl MachoParser {
                     || Self::has_instructions(section.flags),
             )
             .with_writable(Self::is_writable_section(segment_name))
-            .with_loaded_data(!Self::is_zero_fill_section(section.flags)),
+            .with_loaded_data(has_file_data)
+            .with_file_data(has_file_data),
         )
     }
 
