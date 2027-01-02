@@ -40,7 +40,7 @@ Not read, with no rows and no warning:
 
 - relocatable objects (`.o`, kernel modules)
 - compressed debug sections (`SHF_COMPRESSED`, `.zdebug_*`)
-- debug info kept in a separate file (`.dwo`, debuglink, build-id stores)
+- debug info kept in a separate file (`.dwo`, debuglink, build-id stores); only what the file itself holds is read
 - strings a `dwz`-processed file keeps in its supplementary file
 - source files defined inside a line program (`DW_LNE_define_file`, DWARF 2 to 4), which current compilers do not emit
 - `.debug_types`

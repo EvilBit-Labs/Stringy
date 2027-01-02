@@ -352,8 +352,125 @@ fn test_extract_dwarf_strings_reports_damage_for_a_section_the_file_does_not_hol
 }
 
 #[test]
-fn test_extract_dwarf_strings_reads_the_fixture_under_the_smallest_cli_limit() {
-    let rows = extract_dwarf_strings(&read_fixture("test_binary_elf"), 1024 * 1024);
+fn test_extract_dwarf_strings_reads_the_fixture_under_two_mebibytes() {
+    // About 4,000 rows: their memory charge alone is most of one mebibyte.
+    let rows = extract_dwarf_strings(&read_fixture("test_binary_elf"), 2 * 1024 * 1024);
 
     assert_eq!(rows.stopped, None);
+}
+
+#[test]
+fn test_read_sections_reads_a_version_3_file_list() {
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: line table
+    let unit: &[u8] = &[1, 0, 0, 0, 0];
+    // Version 3 has no maximum-operations byte before the opcode base.
+    let old = line_table(3, b"\x01\x01\0\x01\x01inc\0\0b.h\0\x01\0\0\0");
+
+    let rows = read_units(&abbrev, &[unit], (".debug_line", &old), NO_LIMIT);
+
+    assert_eq!(rows.stopped, None);
+    assert_eq!(tags_of(&rows, "inc/b.h"), [[Tag::FilePath]]);
+}
+
+#[test]
+fn test_read_sections_reads_inline_paths_and_md5_sums_in_version_5_and_rejects_version_6() {
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0];
+    let mut fields = vec![1, 1, 1, 0, 1, 1];
+    fields.extend([1, 1, 0x08, 1]); // directories: path (inline); one
+    fields.extend(b"/b\0");
+    fields.extend([3, 1, 0x08, 2, 0x0f, 5, 0x1e, 2]); // files: path, directory, MD5 (data16); two
+    for name in [&b"a.c\0"[..], b"b.h\0"] {
+        fields.extend(name);
+        fields.push(0);
+        fields.extend([0xaa; 16]);
+    }
+    let (line, unknown) = (line_table(5, &fields), line_table(6, &fields));
+    let unit: &[u8] = &[1, 0, 0, 0, 0];
+
+    let rows = read_units(&abbrev, &[unit], (".debug_line", &line), NO_LIMIT);
+    let rejected = read_units(&abbrev, &[unit], (".debug_line", &unknown), NO_LIMIT);
+
+    assert_eq!(rows.stopped, None);
+    assert_eq!(tags_of(&rows, "a.c"), [[Tag::FilePath]]);
+    assert_eq!(tags_of(&rows, "b.h"), [[Tag::FilePath]]);
+    assert_eq!(rows.strings.len(), 2);
+    assert_eq!(rejected.stopped, Some(StopReason::Damage));
+    assert!(rejected.strings.is_empty());
+}
+
+#[test]
+fn test_read_sections_reads_a_line_table_that_many_units_name_once() {
+    // Type units name their compile unit's line table. This one has a
+    // 40,000-byte directory no file uses: it fits the limit once, not twice.
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0];
+    let mut fields = vec![1, 1, 1, 0, 1, 1];
+    fields.extend([b'd'; 40_000]);
+    fields.extend(b"\0\0a.c\0\0\0\0\0");
+    let line = line_table(4, &fields);
+    let unit: &[u8] = &[1, 0, 0, 0, 0];
+
+    let rows = read_units(&abbrev, &[unit; 3], (".debug_line", &line), 64 * 1024);
+
+    assert_eq!(rows.stopped, None);
+    assert_eq!(tags_of(&rows, "a.c"), [[Tag::FilePath]]);
+}
+
+#[test]
+fn test_read_sections_reports_damage_for_a_name_that_is_not_a_string() {
+    // 2: function whose name is a one-byte constant. 3: variable, inline name.
+    let abbrev = [
+        1, 0x11, 1, 0, 0, //
+        2, 0x2e, 0, 0x03, 0x0b, 0, 0, //
+        3, 0x34, 0, 0x03, 0x08, 0, 0, 0,
+    ];
+
+    let rows = read_units(
+        &abbrev,
+        &[b"\x01\x02\x07\x03run\0\0"],
+        (".debug_str", &[]),
+        NO_LIMIT,
+    );
+
+    assert_eq!(rows.stopped, Some(StopReason::Damage));
+    assert_eq!(tags_of(&rows, "run"), [[Tag::DebugSymbol]]);
+}
+
+#[test]
+fn test_read_sections_reports_damage_not_the_limit_for_a_bad_number_in_a_long_table() {
+    // The table is longer than the limit, but the scan fails on its first
+    // number, an over-long LEB128, long before the limit cuts it.
+    let abbrev = [&[0x80; 11][..], &[0; 80_000]].concat();
+
+    let stopped = stop_reason_for(&abbrev, &[1], (".debug_str", &[]));
+
+    assert_eq!(stopped, Some(StopReason::Damage));
+}
+
+#[test]
+fn test_read_sections_reports_damage_for_a_line_table_reference_of_the_wrong_form() {
+    let abbrev = [1, 0x11, 0, 0x10, 0x08, 0, 0, 0]; // compile unit: line table as a string
+
+    let rows = read_units(&abbrev, &[b"\x01x\0"], (".debug_line", &[]), NO_LIMIT);
+
+    assert_eq!(rows.stopped, Some(StopReason::Damage));
+}
+
+#[test]
+fn test_read_sections_reports_damage_for_a_directory_index_that_is_not_a_number() {
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0];
+    let mut fields = vec![1, 1, 1, 0, 1, 1];
+    fields.extend([1, 1, 0x08, 1]); // directories: path (inline); one
+    fields.extend(b"/b\0");
+    fields.extend([2, 1, 0x08, 2, 0x08, 1]); // files: path, directory index as a string; one
+    fields.extend(b"a.c\0x\0");
+    let line = line_table(5, &fields);
+
+    let rows = read_units(
+        &abbrev,
+        &[&[1, 0, 0, 0, 0]],
+        (".debug_line", &line),
+        NO_LIMIT,
+    );
+
+    assert_eq!(rows.stopped, Some(StopReason::Damage));
 }

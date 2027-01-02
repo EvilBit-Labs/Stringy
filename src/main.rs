@@ -160,7 +160,7 @@ struct Cli {
     #[arg(long)]
     skip_dwarf: bool,
 
-    /// Stop reading DWARF debug info after about this many megabytes [default: 100]
+    /// Stop reading DWARF debug info after about this many megabytes of work [default: 100]
     #[arg(long = "max-dwarf-size", value_name = "MB", value_parser = parse_positive_usize)]
     max_dwarf_size: Option<usize>,
 }

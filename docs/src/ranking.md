@@ -51,7 +51,7 @@ Strings with multiple semantic tags receive additional (diminishing) bonuses for
 
 Rows read from ELF debug info come from a low-weight section, so on their own they rank below program strings. Two tags set them apart:
 
-- `build-info` marks the compiler identification, the build directory and each compilation unit's main source file. It carries a boost of 1100, more than the best data-section weight (1000), so these few rows rank at or near the top. A data-section string with several boosted tags (a referenced URL that is also a path, for example) can still score higher. A debug build of a large program has one main source file per compilation unit, which can be hundreds of rows.
+- `build-info` marks the compiler identification, the build directory and each compilation unit's main source file. It carries a boost of 1100, more than the best data-section weight (1000), so these few rows rank at or near the top. The lowest build fact scores 1160 (its section score of 60 plus the boost), so a data-section string passes one only when its own tag and reference boosts add up to more than 160. A debug build of a large program has one main source file per compilation unit, which can be hundreds of rows.
 - `debug-symbol` marks the names of functions, variables and types. It carries no boost. There can be thousands of them, and they stay below tagged and untagged data-section strings.
 
 A source path that is not a unit's main file carries only `filepath` and ranks with the low rows.

@@ -1,8 +1,9 @@
 //! The file list of a DWARF line table (`.debug_line`).
 //!
 //! gimli's own header parser builds the whole directory and file lists before
-//! it returns, at many times their size on disk. This reader streams them and
-//! charges each entry to the budget as it goes.
+//! it returns, at many times their size on disk. This reader keeps only the
+//! directory list, streams the files, and charges the header, each directory,
+//! each version 5 file entry and every string it resolves.
 
 use gimli::{AttributeValue, DebugLineOffset, DwForm, Reader, Section};
 
@@ -105,7 +106,6 @@ fn emit_path<'a>(
         Some(Some(directory)) => out.emit(SOURCE_PATH, &[directory, b"/", name].concat()),
         _ => out.emit(SOURCE_PATH, name),
     }
-    Ok(())
 }
 
 /// Whether `name` is a POSIX, UNC or drive-letter absolute path.
@@ -138,7 +138,7 @@ fn read_entry<'a>(
         if *content == u64::from(gimli::DW_LNCT_path.0) {
             path = value;
         } else if *content == u64::from(gimli::DW_LNCT_directory_index.0) {
-            directory = value.udata_value().unwrap_or(0);
+            directory = value.udata_value().ok_or(StopReason::Damage)?;
         }
     }
     Ok((path, directory))

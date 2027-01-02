@@ -114,7 +114,7 @@ fn collect_all_strings(
     }
 
     // DWARF strings also come from parsed structures and follow the same
-    // rules: no encoding or noise gates, the minimum length applies, and they
+    // rules: no encoding, noise or maximum-length gates, the minimum length applies, and they
     // go last so a byte-scanned copy of the same text keeps its real offset.
     if container_info.format == BinaryFormat::Elf && config.read_dwarf {
         let dwarf = extract_dwarf_strings(data, config.max_dwarf_bytes);

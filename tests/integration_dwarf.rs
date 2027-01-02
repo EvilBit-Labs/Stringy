@@ -120,7 +120,7 @@ fn test_top_rows_hold_the_build_facts_and_few_symbol_names() {
         .filter(|row| has_tag(row, "debug-symbol"))
         .count();
     assert!(
-        symbol_names < 25,
+        symbol_names < 5,
         "{symbol_names} of 50 top rows are symbol names"
     );
     assert!(
@@ -227,8 +227,19 @@ fn test_damaged_debug_info_warns_once_and_keeps_other_strings() {
     );
 }
 
-/// The `--max-dwarf-size` flag counts megabytes and the fixture needs less
-/// than one, so the limit is exercised through the library.
+/// One megabyte, the smallest `--max-dwarf-size`, holds part of the fixture.
+#[test]
+fn test_max_dwarf_size_below_what_the_file_needs_warns_once_and_keeps_rows() {
+    let unlimited = json_rows(&[ELF, "--json"]);
+    let (limited, stderr) = run(&[ELF, "--json", "--max-dwarf-size", "1"]);
+
+    let count = |rows: &[Value]| rows.iter().filter(|row| is_from_debug_info(row)).count();
+    assert_eq!(stderr.matches("Warning:").count(), 1, "{stderr}");
+    assert!(stderr.contains("--max-dwarf-size"), "{stderr}");
+    assert!(count(&limited) > 0);
+    assert!(count(&limited) < count(&unlimited));
+}
+
 #[test]
 fn test_a_limit_below_the_debug_info_size_keeps_only_the_rows_read_before_it() {
     let data = std::fs::read(ELF).expect("fixture must exist");

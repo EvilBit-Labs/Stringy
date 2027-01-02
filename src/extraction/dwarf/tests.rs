@@ -204,13 +204,57 @@ fn test_read_sections_charges_every_resolved_string_to_the_budget() {
 }
 
 #[test]
-fn test_read_sections_charges_the_abbreviation_table_to_the_budget() {
-    // One declaration with 40,000 attributes: an 80,000-byte table for a 13-byte unit.
-    let abbrev = [&[1, 0x11, 0][..], &EXTERNAL_FLAG.repeat(40_000), &[0, 0, 0]].concat();
+fn test_read_sections_charges_a_shared_abbreviation_table_to_every_unit() {
+    // Declaration 1 is what the units use; declaration 2 only makes the table
+    // 20,000 bytes, which fits the limit once but not for each of ten units.
+    let padding = [&[2, 0x24, 0][..], &EXTERNAL_FLAG.repeat(10_000), &[0, 0]].concat();
+    let abbrev = [&[1, 0x11, 0, 0, 0][..], &padding, &[0]].concat();
 
-    let stopped = stop_reason_for(&abbrev, &[1, 0], (".debug_str", &[]));
+    let unit: &[u8] = &[1];
+
+    let rows = read_units(&abbrev, &[unit; 10], (".debug_str", &[]), SMALL_LIMIT);
+
+    assert_eq!(rows.stopped, Some(StopReason::Budget));
+}
+
+#[test]
+fn test_read_sections_charges_each_new_row_to_the_budget() {
+    // 1000 variables with distinct four-byte inline names: a unit of about
+    // 6 KiB whose rows take far more memory than that.
+    let variable = [2, 0x34, 0, 0x03, 0x08, 0, 0];
+    let abbrev = [&ROOT_WITH_CHILDREN[..], &variable, &[0]].concat();
+    let mut entries = vec![1];
+    for i in 0..1000 {
+        entries.push(2);
+        entries.extend(format!("{i:04}\0").bytes());
+    }
+    entries.push(0);
+
+    let stopped = stop_reason_for(&abbrev, &entries, (".debug_str", &[]));
 
     assert_eq!(stopped, Some(StopReason::Budget));
+}
+
+#[test]
+fn test_read_sections_charges_a_directory_each_time_a_file_is_joined_to_it() {
+    // A DWARF 4 table of about 8 KiB: one 1000-byte directory and 1000 files in it.
+    let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: line table
+    let mut fields = vec![1, 1, 1, 0, 1, 1];
+    fields.extend([b'd'; 1000]);
+    fields.extend([0, 0]);
+    for i in 0..1000 {
+        fields.extend(format!("{i:04}\0").bytes());
+        fields.extend([1, 0, 0]);
+    }
+    fields.push(0);
+    let line = line_table(4, &fields);
+
+    // The rows cost about 1.2 MB and the joins another 1 MB, so this limit
+    // holds the rows and only the charge for each join can pass it.
+    let unit: &[u8] = &[1, 0, 0, 0, 0];
+    let rows = read_units(&abbrev, &[unit], (".debug_line", &line), 1_800_000);
+
+    assert_eq!(rows.stopped, Some(StopReason::Budget));
 }
 
 #[test]
@@ -239,10 +283,11 @@ fn test_read_sections_charges_the_length_of_each_unit_to_the_budget() {
 #[test]
 fn test_read_sections_charges_the_directories_of_a_line_table_to_the_budget() {
     // The unit names a DWARF 4 line table that lists 20,000 include
-    // directories and no files, so no row is emitted for it.
+    // directories and no files, so no row is emitted for it. The header is
+    // 40 KB, under the limit, so only the charge per directory can stop it.
     let abbrev = [1, 0x11, 0, 0x10, 0x17, 0, 0, 0]; // compile unit: stmt_list (sec_offset)
     let mut fields = vec![1, 1, 1, 0, 1, 1]; // instruction and line settings, opcode base 1
-    fields.extend(b"dir\0".repeat(20_000));
+    fields.extend(b"d\0".repeat(20_000));
     fields.extend([0, 0]); // end of directories, end of files
     let line = line_table(4, &fields);
 
@@ -266,7 +311,8 @@ fn test_read_sections_tags_each_kind_of_row_and_reads_past_a_damaged_unit() {
     // 1: compile unit with producer, name and build directory as inline strings.
     let mut abbrev = vec![1, 0x11, 1, 0x25, 0x08, 0x03, 0x08, 0x1b, 0x08, 0, 0];
     // 2-5: structure, class, union, enumeration. 6: function. 7: variable.
-    // 8: base type, which is not reported. Each has an inline name.
+    // 8: base type, which is not reported. Each has an inline name; the
+    // function also has a linkage name, which is not reported.
     for (code, tag) in [
         (2, 0x13),
         (3, 0x02),
@@ -276,12 +322,16 @@ fn test_read_sections_tags_each_kind_of_row_and_reads_past_a_damaged_unit() {
         (7, 0x34),
         (8, 0x24),
     ] {
-        abbrev.extend([code, tag, 0, 0x03, 0x08, 0, 0]);
+        abbrev.extend([code, tag, 0, 0x03, 0x08]);
+        if code == 6 {
+            abbrev.extend([0x6e, 0x08]);
+        }
+        abbrev.extend([0, 0]);
     }
     abbrev.push(0);
     let damaged = [9]; // an abbreviation code the table does not declare
     let good = b"\x01cc 1.0\0src/a.c\0/build\0\x02Widget\0\x03Gadget\0\x04Either\0\x05Color\0\
-                 \x06run\0\x07count\0\x07 \0\x08int\0\0";
+                 \x06run\0_Z3runv\0\x07count\0\x07 \0\x08int\0\0";
 
     let rows = read_units(&abbrev, &[&damaged, good], (".debug_str", &[]), NO_LIMIT);
 

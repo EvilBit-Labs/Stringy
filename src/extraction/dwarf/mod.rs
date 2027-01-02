@@ -9,7 +9,7 @@
 //! bounded: it walks each unit's entries and file list itself and charges the
 //! work to a budget as it reads, whether the read then succeeds or fails.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -48,7 +48,7 @@ impl StopReason {
     pub(crate) fn warning(self) -> &'static str {
         match self {
             Self::Budget => {
-                "Warning: DWARF debug info is larger than the read limit; strings read before \
+                "Warning: DWARF debug info reading reached its work limit; strings read before \
                  the limit are kept (raise it with --max-dwarf-size)"
             }
             Self::Damage => {
@@ -176,6 +176,8 @@ fn read_units(dwarf: &Dwarf<'_>, out: &mut Collector) -> Result<(), StopReason> 
 struct Collector {
     budget: usize,
     is_damaged: bool,
+    /// Line tables already read, by offset and string offsets base.
+    line_tables_read: HashSet<(usize, usize)>,
     row_by_text: HashMap<String, usize>,
     strings: Vec<FoundString>,
 }
@@ -186,7 +188,7 @@ impl Collector {
         Ok(())
     }
 
-    /// Records damage and carries on; only the budget stops the read.
+    /// Records damage and carries on; only a budget stop is passed to the caller.
     fn tolerate<T: Default>(&mut self, read: Result<T, StopReason>) -> Result<T, StopReason> {
         match read {
             Err(StopReason::Damage) => {
@@ -198,10 +200,10 @@ impl Collector {
     }
 
     /// Adds a row for `text`, or adds `tags` to the row that already has it.
-    fn emit(&mut self, tags: &[Tag], text: &[u8]) {
+    fn emit(&mut self, tags: &[Tag], text: &[u8]) -> Result<(), StopReason> {
         let text = String::from_utf8_lossy(text);
         if text.trim().is_empty() {
-            return;
+            return Ok(());
         }
         let known = self.row_by_text.get(text.as_ref()).copied();
         if let Some(row) = known.and_then(|index| self.strings.get_mut(index)) {
@@ -210,8 +212,11 @@ impl Collector {
                     row.tags.push(tag.clone());
                 }
             }
-            return;
+            return Ok(());
         }
+        // A row costs memory however few bytes of the file produced it: units
+        // that share one file list can each resolve it to different text.
+        self.charge(size_of::<FoundString>().saturating_add(text.len()))?;
         let text = text.into_owned();
         self.row_by_text.insert(text.clone(), self.strings.len());
         let length = u32::try_from(text.len()).unwrap_or(u32::MAX);
@@ -220,6 +225,7 @@ impl Collector {
                 .with_section(DEBUG_INFO.to_string())
                 .with_tags(tags.to_vec()),
         );
+        Ok(())
     }
 }
 
@@ -250,8 +256,13 @@ impl<'a> UnitStrings<'_, 'a> {
                     None => return Ok(None),
                 }
             }
-            // DebugStrRefSup names a supplementary (dwz) file, which is not read.
-            _ => return Ok(None),
+            // A supplementary (dwz) file is not read.
+            AttributeValue::DebugStrRefSup(_) => return Ok(None),
+            // Any other value is not a string: the attribute or field is damaged.
+            _ => {
+                out.is_damaged = true;
+                return Ok(None);
+            }
         };
         // gimli's own lookup scans to the terminator, or to the end of the
         // section, before the caller can charge it. This scan looks one byte
@@ -270,10 +281,10 @@ impl<'a> UnitStrings<'_, 'a> {
     }
 
     fn emit(&self, out: &mut Collector, tags: &[Tag], value: Value<'a>) -> Result<(), StopReason> {
-        if let Some(text) = self.text(out, value)? {
-            out.emit(tags, text);
+        match self.text(out, value)? {
+            Some(text) => out.emit(tags, text),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
 
@@ -346,6 +357,7 @@ fn read_root<'a>(
             (gimli::DW_AT_stmt_list, AttributeValue::DebugLineRef(offset)) => {
                 line_table = Some(offset);
             }
+            (gimli::DW_AT_stmt_list, _) => out.is_damaged = true,
             (gimli::DW_AT_str_offsets_base, AttributeValue::DebugStrOffsetsBase(base)) => {
                 strings.offsets_base = base;
             }
@@ -360,12 +372,18 @@ fn read_root<'a>(
     if let Some(name) = name.map(|name| strings.text(out, name)).transpose()? {
         let name = name.unwrap_or_default();
         let is_path = name.iter().any(|byte| matches!(byte, b'/' | b'\\'));
-        out.emit(if is_path { BUILD_PATH } else { BUILD_FACT }, name);
+        out.emit(if is_path { BUILD_PATH } else { BUILD_FACT }, name)?;
     }
     if let Some(directory) = directory {
         strings.emit(out, BUILD_PATH, directory)?;
     }
-    if let Some(offset) = line_table {
+    // A type unit names its compile unit's line table; a second read of the
+    // same table with the same offsets base adds no rows.
+    let is_new = |offset: gimli::DebugLineOffset<usize>, out: &mut Collector| {
+        let key = (offset.0, strings.offsets_base.0);
+        out.line_tables_read.insert(key)
+    };
+    if let Some(offset) = line_table.filter(|offset| is_new(*offset, out)) {
         let read = line_table::read_source_files(strings, offset, out);
         out.tolerate(read)?;
     }
@@ -391,7 +409,10 @@ fn charge_abbreviations<'a>(
     // Charged even when the table is cut short: every unit that names it
     // would otherwise scan it again for free.
     out.charge(start.saturating_sub(table.len()))?;
-    if is_cut && (scanned.is_err() || table.is_empty()) {
+    // Only a scan that ran off the cut window is the limit; any other error
+    // is damage in the table itself.
+    let ran_out = matches!(scanned, Err(gimli::Error::UnexpectedEof(_))) || table.is_empty();
+    if is_cut && ran_out {
         return Err(StopReason::Budget);
     }
     Ok(scanned?)
