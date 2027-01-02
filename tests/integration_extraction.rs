@@ -144,7 +144,9 @@ fn test_basic_extractor_with_elf_fixture() {
 
     // Use BasicExtractor with config that excludes symbols to focus on section data
     let extractor = BasicExtractor::new();
-    let config = ExtractionConfig::default().with_include_symbols(false);
+    let config = ExtractionConfig::default()
+        .with_include_symbols(false)
+        .with_read_dwarf(false);
     let strings = extractor
         .extract(&elf_data, &container_info, &config)
         .expect("Failed to extract strings");
@@ -244,10 +246,13 @@ fn test_basic_extractor_section_filtering() {
     let parser = ElfParser::new();
     let container_info = parser.parse(&elf_data).expect("Failed to parse ELF");
 
-    // Create config that excludes code and debug sections
+    // Create config that excludes code and debug sections. DWARF rows are
+    // parsed from `.debug_info`, not scanned from it, so they are turned off
+    // to keep this a test of section scanning.
     let config = ExtractionConfig::default()
         .with_scan_code_sections(false)
-        .with_include_debug(false);
+        .with_include_debug(false)
+        .with_read_dwarf(false);
 
     let extractor = BasicExtractor::new();
     let strings = extractor
@@ -359,6 +364,8 @@ fn test_extraction_config_defaults() {
     assert!(config.enabled_encodings.contains(&Encoding::Utf8));
     assert!(config.scan_code_sections);
     assert!(!config.include_debug);
+    assert!(config.read_dwarf);
+    assert_eq!(config.max_dwarf_bytes, 100 * 1024 * 1024);
     assert_eq!(config.section_priority.len(), 3);
     assert!(config.section_priority.contains(&SectionType::StringData));
     assert!(config.section_priority.contains(&SectionType::ReadOnlyData));

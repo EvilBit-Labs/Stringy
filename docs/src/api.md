@@ -211,7 +211,7 @@ println!("Detected format: {:?}", format);
 
 ### ExtractionConfig
 
-Configuration options for string extraction. The struct has 16 fields with sensible defaults.
+Configuration options for string extraction. The struct has 18 fields with sensible defaults.
 
 ```text
 pub struct ExtractionConfig {
@@ -221,7 +221,8 @@ pub struct ExtractionConfig {
     pub max_length: usize,
     /// Whether to scan executable sections (default: true)
     pub scan_code_sections: bool,
-    /// Whether to include debug sections (default: false)
+    /// Whether to byte-scan debug sections (default: false). DWARF strings
+    /// are parsed, not scanned, and are controlled by `read_dwarf`.
     pub include_debug: bool,
     /// Section types to prioritize (default: StringData, ReadOnlyData, Resources)
     pub section_priority: Vec<SectionType>,
@@ -247,6 +248,10 @@ pub struct ExtractionConfig {
     pub enable_deduplication: bool,
     /// Deduplication threshold (default: None)
     pub dedup_threshold: Option<usize>,
+    /// Whether to read DWARF debug info from ELF files (default: true)
+    pub read_dwarf: bool,
+    /// Limit on the work done reading DWARF debug info, in bytes (default: 100 MiB)
+    pub max_dwarf_bytes: usize,
 }
 
 impl Default for ExtractionConfig {
@@ -272,6 +277,8 @@ impl Default for ExtractionConfig {
             utf16_confidence_threshold: 0.5,
             enable_deduplication: true,
             dedup_threshold: None,
+            read_dwarf: true,
+            max_dwarf_bytes: 100 * 1024 * 1024,
         }
     }
 }

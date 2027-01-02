@@ -144,6 +144,18 @@ stringy --no-tags b64 binary
 stringy --top 50 binary
 ```
 
+### Debug Builds
+
+An ELF file with debug info reports how it was built. List those facts alone, or leave debug info out:
+
+```bash
+# Compiler, build directory, and main source files
+stringy --only-tags build-info binary.elf
+
+# Ignore debug info
+stringy --skip-dwarf binary.elf
+```
+
 ### Summary
 
 Append a summary block after table output (TTY only):

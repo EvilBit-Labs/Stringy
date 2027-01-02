@@ -61,6 +61,13 @@ use crate::types::{FoundString, SectionInfo, SectionType, Tag};
 /// Score added to a string that evidence in the binary points at.
 const REFERENCED_BOOST: i32 = 50;
 
+/// Score added to a build fact (`Tag::BuildInfo`). It is larger than the best
+/// data-section base score (100 x 10.0), so the few rows naming the compiler,
+/// build directory, and main source files rank at or near the top even though
+/// they come from a low-weight debug section. A data-section row with several
+/// boosted tags can still score higher.
+const BUILD_INFO_BOOST: i32 = 1100;
+
 /// Configuration for the `RankingEngine` scoring algorithm.
 ///
 /// This struct controls how different container sections and semantic tags
@@ -150,6 +157,7 @@ impl Default for RankingConfig {
         tag_boosts.insert(Tag::Network, 45);
         tag_boosts.insert(Tag::FileIO, 35);
         tag_boosts.insert(Tag::EntryPoint, 40);
+        tag_boosts.insert(Tag::BuildInfo, BUILD_INFO_BOOST);
 
         Self {
             section_weights,

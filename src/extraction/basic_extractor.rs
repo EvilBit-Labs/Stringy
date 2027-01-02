@@ -15,6 +15,7 @@ use crate::types::{
 use super::ascii;
 use super::config::NoiseFilterConfig;
 use super::dedup::{CanonicalString, deduplicate, found_string_to_occurrence};
+use super::dwarf::extract_dwarf_strings;
 use super::filters::{CompositeNoiseFilter, FilterContext};
 use super::helpers::extract_ascii_utf8_strings;
 use super::pe_resources::extract_resource_strings;
@@ -22,7 +23,7 @@ use super::referenced::{MIN_CODE_REFERENCED_CHARS, can_hold_referenced_strings, 
 use super::traits::{BasicExtractor, ExtractionConfig, StringExtractor};
 use super::utf16::{self, ByteOrder};
 
-/// Collect all strings from sections, symbols, and PE resources.
+/// Collect all strings from sections, symbols, PE resources, and ELF debug info.
 ///
 /// This is the shared extraction pipeline used by both `extract()` and
 /// `extract_canonical()`. It handles section sorting, filtering, per-section
@@ -107,12 +108,21 @@ fn collect_all_strings(
     // so when a byte-scanned copy shares the key its real offset wins over the
     // resource copy's 0. Blank (empty or whitespace-only) values carry no
     // signal, and an empty string is not a valid YARA string literal.
+    let is_kept = |s: &FoundString| !is_blank(&s.text) && s.text.len() >= config.min_length;
     if container_info.format == BinaryFormat::Pe {
-        all_strings.extend(
-            extract_resource_strings(data)
-                .into_iter()
-                .filter(|s| !is_blank(&s.text) && s.text.len() >= config.min_length),
-        );
+        all_strings.extend(extract_resource_strings(data).into_iter().filter(is_kept));
+    }
+
+    // DWARF strings also come from parsed structures and follow the same
+    // rules: no encoding, noise or maximum-length gates, the minimum length applies, and they
+    // go last so a byte-scanned copy of the same text keeps its real offset.
+    if container_info.format == BinaryFormat::Elf && config.read_dwarf {
+        let dwarf = extract_dwarf_strings(data, config.max_dwarf_bytes);
+        if let Some(reason) = dwarf.stopped {
+            // shortcut: warns on stderr directly, as PE resource parsing does.
+            eprintln!("{}", reason.warning());
+        }
+        all_strings.extend(dwarf.strings.into_iter().filter(is_kept));
     }
 
     Ok(all_strings)

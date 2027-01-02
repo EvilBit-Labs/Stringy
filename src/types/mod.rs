@@ -89,6 +89,15 @@ pub enum Tag {
     #[serde(rename = "entry-point")]
     #[value(name = "entry-point")]
     EntryPoint,
+    /// A fact about how the binary was built: compiler, build directory, or
+    /// a compilation unit's main source file.
+    #[serde(rename = "build-info")]
+    #[value(name = "build-info")]
+    BuildInfo,
+    /// A function, variable, or type name read from debug info.
+    #[serde(rename = "debug-symbol")]
+    #[value(name = "debug-symbol")]
+    DebugSymbol,
 }
 
 impl std::str::FromStr for Tag {

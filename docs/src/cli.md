@@ -40,6 +40,15 @@ stringy [OPTIONS] -        # read from stdin
 | `--summary` | Append summary block (TTY table mode only); conflicts with `--json`, `--yara`                                                                                          |
 | `--debug`   | Include score-breakdown fields (`section_weight`, `semantic_boost`, `noise_penalty`) in JSON output; conflicts with `--raw`                                            |
 
+### Debug Info (ELF)
+
+| Option                | Description                                                                                                                        | Default |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `--skip-dwarf`        | Do not read DWARF debug info                                                                                                       | -       |
+| `--max-dwarf-size MB` | Stop reading DWARF debug info after about this many megabytes of work; the strings read so far are kept and one warning is printed | 100     |
+
+An ELF file that still has its debug info gets extra rows: the compiler, the build directory and each compilation unit's main source file (tag `build-info`, ranked at or near the top), the other source paths (tag `filepath`), and the names of functions, variables and types (tag `debug-symbol`, ranked low). See [Binary Formats](./binary-formats.md#debug-info-dwarf) for what is and is not read. Both flags work with `--raw`.
+
 ## Encoding Options
 
 The `--enc` flag accepts exactly one encoding value per invocation:
@@ -82,29 +91,31 @@ stringy --only-tags filepath --only-tags regpath app.exe
 
 ### Available Tags
 
-| Tag              | Description             | Example                          |
-| ---------------- | ----------------------- | -------------------------------- |
-| `url`            | HTTP/HTTPS URLs         | `https://api.example.com`        |
-| `domain`         | Domain names            | `example.com`                    |
-| `ipv4`           | IPv4 addresses          | `192.168.1.1`                    |
-| `ipv6`           | IPv6 addresses          | `2001:db8::1`                    |
-| `filepath`       | File paths              | `/usr/bin/app`                   |
-| `regpath`        | Registry paths          | `HKEY_LOCAL_MACHINE\...`         |
-| `guid`           | GUIDs/UUIDs             | `{12345678-1234-...}`            |
-| `email`          | Email addresses         | `user@example.com`               |
-| `b64`            | Base64 data             | `SGVsbG8=`                       |
-| `fmt`            | Format strings          | `Error: %s`                      |
-| `user-agent-ish` | User-agent-like strings | `Mozilla/5.0 ...`                |
-| `demangled`      | Demangled symbols       | `std::io::Read::read`            |
-| `import`         | Import names            | `CreateFileW`                    |
-| `export`         | Export names            | `main`                           |
-| `version`        | Version strings         | `v1.2.3`                         |
-| `manifest`       | Manifest data           | XML/JSON config                  |
-| `resource`       | Resource strings        | UI text                          |
-| `dylib-path`     | Dynamic library paths   | `/usr/lib/libfoo.dylib`          |
-| `rpath`          | Runtime search paths    | `/usr/local/lib`                 |
-| `rpath-var`      | Rpath variables         | `@loader_path/../lib`            |
-| `framework-path` | Framework paths (macOS) | `/System/Library/Frameworks/...` |
+| Tag              | Description                     | Example                          |
+| ---------------- | ------------------------------- | -------------------------------- |
+| `url`            | HTTP/HTTPS URLs                 | `https://api.example.com`        |
+| `domain`         | Domain names                    | `example.com`                    |
+| `ipv4`           | IPv4 addresses                  | `192.168.1.1`                    |
+| `ipv6`           | IPv6 addresses                  | `2001:db8::1`                    |
+| `filepath`       | File paths                      | `/usr/bin/app`                   |
+| `regpath`        | Registry paths                  | `HKEY_LOCAL_MACHINE\...`         |
+| `guid`           | GUIDs/UUIDs                     | `{12345678-1234-...}`            |
+| `email`          | Email addresses                 | `user@example.com`               |
+| `b64`            | Base64 data                     | `SGVsbG8=`                       |
+| `fmt`            | Format strings                  | `Error: %s`                      |
+| `user-agent-ish` | User-agent-like strings         | `Mozilla/5.0 ...`                |
+| `demangled`      | Demangled symbols               | `std::io::Read::read`            |
+| `import`         | Import names                    | `CreateFileW`                    |
+| `export`         | Export names                    | `main`                           |
+| `version`        | Version strings                 | `v1.2.3`                         |
+| `manifest`       | Manifest data                   | XML/JSON config                  |
+| `resource`       | Resource strings                | UI text                          |
+| `dylib-path`     | Dynamic library paths           | `/usr/lib/libfoo.dylib`          |
+| `rpath`          | Runtime search paths            | `/usr/local/lib`                 |
+| `rpath-var`      | Rpath variables                 | `@loader_path/../lib`            |
+| `framework-path` | Framework paths (macOS)         | `/System/Library/Frameworks/...` |
+| `build-info`     | Build facts from ELF debug info | `clang version 21.1.0`           |
+| `debug-symbol`   | Names from ELF debug info       | `parse_config`                   |
 
 ## Output Formats
 

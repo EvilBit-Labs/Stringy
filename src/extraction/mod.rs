@@ -135,6 +135,7 @@ pub mod ascii;
 mod basic_extractor;
 pub mod config;
 pub mod dedup;
+mod dwarf;
 pub mod filters;
 mod helpers;
 pub mod macho_load_commands;

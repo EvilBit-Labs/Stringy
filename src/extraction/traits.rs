@@ -43,7 +43,8 @@ pub struct ExtractionConfig {
     pub max_length: usize,
     /// Whether to scan executable sections (default: true)
     pub scan_code_sections: bool,
-    /// Whether to include debug sections (default: false)
+    /// Whether to byte-scan debug sections (default: false). DWARF strings
+    /// are parsed, not scanned, and are controlled by `read_dwarf`.
     pub include_debug: bool,
     /// Section types to prioritize (default: StringData, ReadOnlyData, Resources)
     pub section_priority: Vec<SectionType>,
@@ -80,7 +81,16 @@ pub struct ExtractionConfig {
     /// If set, only strings appearing at least this many times will be deduplicated.
     /// Other strings will be passed through unchanged.
     pub dedup_threshold: Option<usize>,
+    /// Whether to read DWARF debug info from ELF files (default: true)
+    pub read_dwarf: bool,
+    /// Limit on the work done reading DWARF debug info, in bytes (default: 100 MiB)
+    ///
+    /// Reading stops at the limit and keeps the strings read so far.
+    pub max_dwarf_bytes: usize,
 }
+
+/// Default limit on the work done reading DWARF debug info.
+const DEFAULT_MAX_DWARF_BYTES: usize = 100 * 1024 * 1024;
 
 impl Default for ExtractionConfig {
     fn default() -> Self {
@@ -105,6 +115,8 @@ impl Default for ExtractionConfig {
             utf16_confidence_threshold: 0.5,
             enable_deduplication: true,
             dedup_threshold: None,
+            read_dwarf: true,
+            max_dwarf_bytes: DEFAULT_MAX_DWARF_BYTES,
         }
     }
 }
@@ -133,7 +145,7 @@ impl ExtractionConfig {
         self
     }
 
-    /// Sets whether to include debug sections.
+    /// Sets whether to byte-scan debug sections. See `with_read_dwarf` for DWARF strings.
     #[must_use]
     pub fn with_include_debug(mut self, include: bool) -> Self {
         self.include_debug = include;
@@ -179,6 +191,20 @@ impl ExtractionConfig {
     #[must_use]
     pub fn with_utf16_byte_order(mut self, byte_order: ByteOrder) -> Self {
         self.utf16_byte_order = byte_order;
+        self
+    }
+
+    /// Sets whether DWARF debug info is read from ELF files.
+    #[must_use]
+    pub fn with_read_dwarf(mut self, read: bool) -> Self {
+        self.read_dwarf = read;
+        self
+    }
+
+    /// Sets the limit on the work done reading DWARF debug info, in bytes.
+    #[must_use]
+    pub fn with_max_dwarf_bytes(mut self, bytes: usize) -> Self {
+        self.max_dwarf_bytes = bytes;
         self
     }
 

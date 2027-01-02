@@ -14,6 +14,8 @@ fn test_extraction_config_default() {
     assert!(config.enabled_encodings.contains(&Encoding::Utf8));
     assert!(config.scan_code_sections);
     assert!(!config.include_debug);
+    assert!(config.read_dwarf);
+    assert_eq!(config.max_dwarf_bytes, 100 * 1024 * 1024);
     assert_eq!(config.section_priority.len(), 3);
     assert!(config.include_symbols);
 }

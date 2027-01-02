@@ -33,6 +33,8 @@ enum CliEncoding {
     Utf16Be,
 }
 
+const BYTES_PER_MEGABYTE: usize = 1024 * 1024;
+
 /// Parse a positive usize (>= 1) from a CLI argument.
 fn parse_positive_usize(s: &str) -> Result<usize, String> {
     let value: usize = s
@@ -153,9 +155,32 @@ struct Cli {
     /// Include debug metadata in output (extraction source, section info, weights)
     #[arg(long, conflicts_with = "raw")]
     debug: bool,
+
+    /// Do not read DWARF debug info (compiler, source files, symbol names) from ELF files
+    #[arg(long)]
+    skip_dwarf: bool,
+
+    /// Stop reading DWARF debug info after about this many megabytes of work [default: 100]
+    #[arg(long = "max-dwarf-size", value_name = "MB", value_parser = parse_positive_usize)]
+    max_dwarf_size: Option<usize>,
 }
 
 impl Cli {
+    /// Extraction settings from `--min-len`, `--skip-dwarf` and `--max-dwarf-size`.
+    fn extraction_config(&self) -> ExtractionConfig {
+        let config = ExtractionConfig::default().with_read_dwarf(!self.skip_dwarf);
+        let config = match self.min_len {
+            Some(n) => config.with_min_length(n),
+            None => config,
+        };
+        match self.max_dwarf_size {
+            Some(megabytes) => {
+                config.with_max_dwarf_bytes(megabytes.saturating_mul(BYTES_PER_MEGABYTE))
+            }
+            None => config,
+        }
+    }
+
     /// Effective include-tag set: explicit `--only-tags` plus the convenience
     /// flags (`--imports` / `--exports` / `--symbols`). The convenience flags
     /// conflict with `--only-tags` at parse time, so the set is populated by
@@ -216,15 +241,8 @@ fn run(cli: &Cli) -> Result<(), StringyError> {
     };
 
     // -- Extraction config --
-    let extraction_config = if let Some(n) = cli.min_len {
-        let config = ExtractionConfig::default().with_min_length(n);
-        config.validate()?;
-        config
-    } else {
-        let config = ExtractionConfig::default();
-        config.validate()?;
-        config
-    };
+    let extraction_config = cli.extraction_config();
+    extraction_config.validate()?;
 
     // -- Filter config --
     let mut filter_config = FilterConfig::new();
@@ -351,6 +369,18 @@ mod tests {
             cli.resolved_include_tags(),
             vec![Tag::Import, Tag::Export, Tag::DemangledSymbol]
         );
+    }
+
+    #[test]
+    fn test_extraction_config_carries_the_dwarf_flags() {
+        let default = Cli::parse_from(["stringy", "f"]).extraction_config();
+        assert!(default.read_dwarf);
+        assert_eq!(default.max_dwarf_bytes, 100 * 1024 * 1024);
+
+        let cli = Cli::parse_from(["stringy", "f", "--skip-dwarf", "--max-dwarf-size", "3"]);
+        let config = cli.extraction_config();
+        assert!(!config.read_dwarf);
+        assert_eq!(config.max_dwarf_bytes, 3 * 1024 * 1024);
     }
 
     #[test]

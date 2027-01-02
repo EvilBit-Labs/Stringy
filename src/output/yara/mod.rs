@@ -188,6 +188,8 @@ fn tag_name(tag: &Tag) -> &'static str {
         Tag::Network => "network",
         Tag::FileIO => "fileio",
         Tag::EntryPoint => "entry-point",
+        Tag::BuildInfo => "build-info",
+        Tag::DebugSymbol => "debug-symbol",
     }
 }
 

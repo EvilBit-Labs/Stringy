@@ -162,6 +162,12 @@ mod tests {
         }
 
         #[test]
+        fn test_format_tags_renders_the_debug_info_tags() {
+            assert_eq!(format_tags(&[Tag::DebugSymbol]), "debug-symbol");
+            assert_eq!(format_tags(&[Tag::BuildInfo, Tag::FilePath]), "build-info");
+        }
+
+        #[test]
         fn two_tags() {
             assert_eq!(format_tags(&[Tag::Url, Tag::Domain]), "url");
             assert_eq!(format_tags(&[Tag::IPv4, Tag::FilePath]), "ipv4");
@@ -218,6 +224,8 @@ mod tests {
                 Tag::Network,
                 Tag::FileIO,
                 Tag::EntryPoint,
+                Tag::BuildInfo,
+                Tag::DebugSymbol,
             ];
 
             for tag in all_tags {

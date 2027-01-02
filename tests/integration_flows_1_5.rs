@@ -123,11 +123,19 @@ fn flow1_raw_piped_output_no_score_header() {
 }
 
 // The top rows are ranked by code evidence, which needs the x86 decoder.
+// Build facts from debug info would take all three places and hide that
+// ranking, so they are left out here; tests/integration_dwarf.rs covers them.
 #[cfg(feature = "disasm-x86")]
 #[test]
 fn flow1_top3_json_snapshot() {
     let assert = stringy()
-        .args(["tests/fixtures/test_binary_elf", "--top", "3", "--json"])
+        .args([
+            "tests/fixtures/test_binary_elf",
+            "--top",
+            "3",
+            "--json",
+            "--skip-dwarf",
+        ])
         .assert()
         .success();
 
