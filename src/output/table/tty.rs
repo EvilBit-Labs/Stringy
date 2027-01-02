@@ -42,14 +42,15 @@ pub(super) fn format_table_tty(
     strings: &[FoundString],
     metadata: &OutputMetadata,
 ) -> Result<String> {
-    if strings.is_empty() && !metadata.show_summary {
-        return Ok(String::new());
-    }
-
     if strings.is_empty() {
-        return Ok(format_summary_block(metadata)
-            .trim_start_matches('\n')
-            .to_string());
+        let mut output = String::new();
+        if metadata.hidden_strings > 0 {
+            output.push_str(&format_hidden_notice(metadata.hidden_strings));
+        }
+        if metadata.show_summary {
+            output.push_str(&format_summary_block(metadata));
+        }
+        return Ok(output.trim_start_matches('\n').to_string());
     }
 
     let mut output = String::new();
@@ -336,6 +337,16 @@ mod tests {
         let strings = vec![make_test_string("hello")];
         let result = format_table_with_mode(&strings, &make_metadata(), true).unwrap();
         assert!(!result.contains("more row"));
+    }
+
+    #[test]
+    fn test_format_table_tty_every_row_hidden_still_reports_the_count() {
+        let metadata = make_metadata().with_hidden_strings(2);
+        let result = format_table_with_mode(&[], &metadata, true).unwrap();
+        assert_eq!(
+            result,
+            "... 2 more rows (use --top N or pipe the output to see them)"
+        );
     }
 
     #[test]
