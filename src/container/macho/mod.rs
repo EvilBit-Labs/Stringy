@@ -410,18 +410,24 @@ impl MachoParser {
     /// bytes of another architecture. A zero-fill section has no bytes of its
     /// own to lose, so cutting it is not reported.
     fn cut_at_slice_end(sections: &mut [SectionInfo], slice_size: u64) {
-        let mut is_cut = false;
+        // The first one cut, as it was claimed: one line however many there are.
+        let mut first_cut = None;
         for section in sections {
             let start = section.offset.min(slice_size);
             let size = section.size.min(slice_size - start);
-            is_cut |= size < section.size && section.has_loaded_data;
+            if size < section.size && section.has_loaded_data {
+                first_cut
+                    .get_or_insert_with(|| (section.name.clone(), section.offset, section.size));
+            }
             section.offset = start;
             section.size = size;
         }
-        if is_cut {
+        if let Some((name, offset, size)) = first_cut {
+            // The name comes from the file, so it is printed escaped.
             eprintln!(
                 "Warning: a Mach-O section runs past the end of its architecture slice; \
-                 only the part inside the slice is read"
+                 only the part inside the slice is read (first: {name:?} at offset {offset:#x}, \
+                 size {size:#x})"
             );
         }
     }

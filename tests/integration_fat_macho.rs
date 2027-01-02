@@ -97,6 +97,10 @@ fn test_run_fat_macho_section_past_its_slice_is_cut_and_warns() {
             .any(|row| row["text"].as_str().is_some_and(|t| t.contains(MARKER)))
     );
     assert!(stderr.contains(CUT_WARNING), "{stderr}");
+    assert!(
+        stderr.contains(r#""__TEXT,__cstring" at offset 0x"#),
+        "{stderr}"
+    );
 }
 
 /// A zero-fill section is usually larger than its slice's bytes, so cutting
