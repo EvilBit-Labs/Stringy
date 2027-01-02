@@ -66,21 +66,11 @@ fn test_macho_import_export_extraction() {
         "Should find sections in Mach-O binary"
     );
 
-    // Check exports - relaxed assertions: just verify we have meaningful exports
-    // Note: Executables may not consistently export symbols; we verify non-empty exports
-    // This is a weaker invariant than checking for specific symbol names like "main"
-    let export_names: Vec<&str> = container_info
-        .exports
-        .iter()
-        .map(|exp| exp.name.as_str())
-        .collect();
-
-    // Assert that we have at least some exports
-    // This is more lenient than checking for specific symbol names which may vary
+    // Exact export and import counts are pinned in integration_macho_symbols.rs.
     assert!(
-        !export_names.is_empty(),
-        "Should find at least some exports. Found: {:?}",
-        export_names
+        container_info.exports.iter().any(|exp| exp.name == "_main"),
+        "Should export _main. Found: {:?}",
+        container_info.exports
     );
 
     println!(

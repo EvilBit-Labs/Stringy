@@ -5,6 +5,7 @@ use crate::types::{
     StringyError,
 };
 use goblin::Object;
+use goblin::mach::symbols::{N_PEXT, Nlist};
 use goblin::mach::{Mach, MachO};
 
 /// Parser for Mach-O (Mach Object) binaries.
@@ -119,10 +120,9 @@ impl MachoParser {
         }
     }
 
-    /// Extracts import information from Mach-O dynamic symbol table.
+    /// Extracts import information from the Mach-O symbol table.
     ///
-    /// Identifies undefined symbols (imports) by checking for symbols with
-    /// n_sect == 0 and n_value == 0, which indicates external dependencies.
+    /// An import is an undefined symbol that is not a debug entry (stab).
     fn extract_imports(&self, macho: &MachO) -> Vec<ImportInfo> {
         let Some(symbols) = &macho.symbols else {
             return Vec::new();
@@ -132,8 +132,7 @@ impl MachoParser {
             .iter()
             .flatten()
             .filter_map(|(name, nlist)| {
-                // Check if this is an undefined symbol (import)
-                if Self::is_undefined_symbol(&nlist) {
+                if Self::is_import_symbol(&nlist) {
                     Some(ImportInfo::new(name.to_string()).with_address(nlist.n_value))
                 } else {
                     None
@@ -142,15 +141,20 @@ impl MachoParser {
             .collect()
     }
 
-    /// Checks if a symbol is undefined (indicating an import).
-    fn is_undefined_symbol(nlist: &goblin::mach::symbols::Nlist) -> bool {
-        nlist.n_sect == 0 && nlist.n_value == 0
+    /// Checks if a symbol is one the binary imports: undefined and not a stab.
+    ///
+    /// The stab test comes first because a stab's other fields do not mean what
+    /// they mean on an ordinary symbol. The value test excludes common symbols,
+    /// which have the undefined type but carry their size as the value and are
+    /// provided by the file itself.
+    fn is_import_symbol(nlist: &Nlist) -> bool {
+        !nlist.is_stab() && nlist.is_undefined() && nlist.n_value == 0
     }
 
     /// Extracts export information from Mach-O symbol table.
     ///
-    /// Identifies defined symbols (exports) and filters out internal symbols
-    /// that are unlikely to be meaningful for string analysis.
+    /// An export is a defined external symbol that is neither private extern
+    /// nor a debug entry (stab). Local symbols are not exports.
     fn extract_exports(&self, macho: &MachO) -> Vec<ExportInfo> {
         let Some(symbols) = &macho.symbols else {
             return Vec::new();
@@ -160,7 +164,7 @@ impl MachoParser {
             .iter()
             .flatten()
             .filter_map(|(name, nlist)| {
-                if Self::is_defined_symbol(&nlist) && Self::is_meaningful_symbol(name) {
+                if Self::is_export_symbol(&nlist) && Self::is_meaningful_symbol(name) {
                     Some(ExportInfo::new(name.to_string(), nlist.n_value))
                 } else {
                     None
@@ -169,9 +173,15 @@ impl MachoParser {
             .collect()
     }
 
-    /// Checks if a symbol is defined (indicating an export).
-    fn is_defined_symbol(nlist: &goblin::mach::symbols::Nlist) -> bool {
-        nlist.n_sect != 0 && nlist.n_value != 0
+    /// Checks if a symbol is one the binary exports: defined, external, and
+    /// not private extern (the linker keeps those out of the exported interface).
+    fn is_export_symbol(nlist: &Nlist) -> bool {
+        Self::is_defined_symbol(nlist) && nlist.is_global() && nlist.n_type & N_PEXT == 0
+    }
+
+    /// Checks if a symbol is defined by this file: not a stab and not an import.
+    fn is_defined_symbol(nlist: &Nlist) -> bool {
+        !nlist.is_stab() && !Self::is_import_symbol(nlist)
     }
 
     /// Determines if a symbol name is meaningful for analysis.

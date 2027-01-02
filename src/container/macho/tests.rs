@@ -89,31 +89,67 @@ fn test_segment_section_name_formatting() {
     assert_eq!(actual, expected);
 }
 
+/// Builds a symbol table entry with only the fields classification reads.
+fn nlist(n_type: u8, n_sect: usize, n_value: u64) -> goblin::mach::symbols::Nlist {
+    goblin::mach::symbols::Nlist {
+        n_strx: 0,
+        n_type,
+        n_sect,
+        n_desc: 0,
+        n_value,
+    }
+}
+
 #[test]
-fn test_symbol_classification() {
-    use goblin::mach::symbols::Nlist;
+fn external_defined_symbol_is_an_export() {
+    let symbol = nlist(0x0f, 1, 0x1000);
+    assert!(MachoParser::is_export_symbol(&symbol));
+    assert!(!MachoParser::is_import_symbol(&symbol));
+}
 
-    // Test undefined symbol (import)
-    let undefined_symbol = Nlist {
-        n_strx: 0,
-        n_type: 0,
-        n_sect: 0,
-        n_desc: 0,
-        n_value: 0,
-    };
-    assert!(MachoParser::is_undefined_symbol(&undefined_symbol));
-    assert!(!MachoParser::is_defined_symbol(&undefined_symbol));
+#[test]
+fn local_defined_symbol_is_neither_export_nor_import() {
+    let symbol = nlist(0x0e, 1, 0x1000);
+    assert!(!MachoParser::is_export_symbol(&symbol));
+    assert!(!MachoParser::is_import_symbol(&symbol));
+}
 
-    // Test defined symbol (export)
-    let defined_symbol = Nlist {
-        n_strx: 0,
-        n_type: 0,
-        n_sect: 1,
-        n_desc: 0,
-        n_value: 0x1000,
-    };
-    assert!(!MachoParser::is_undefined_symbol(&defined_symbol));
-    assert!(MachoParser::is_defined_symbol(&defined_symbol));
+#[test]
+fn private_extern_symbol_is_neither_export_nor_import() {
+    let symbol = nlist(0x1f, 1, 0x1000);
+    assert!(!MachoParser::is_export_symbol(&symbol));
+    assert!(!MachoParser::is_import_symbol(&symbol));
+}
+
+#[test]
+fn function_stab_is_neither_export_nor_import() {
+    // N_FUN carries a section and an address like a real function symbol.
+    let symbol = nlist(0x24, 1, 0x1000);
+    assert!(!MachoParser::is_export_symbol(&symbol));
+    assert!(!MachoParser::is_import_symbol(&symbol));
+}
+
+#[test]
+fn source_file_stab_is_not_an_import() {
+    // N_SO has no section and no value, like an undefined symbol.
+    let symbol = nlist(0x64, 0, 0);
+    assert!(!MachoParser::is_import_symbol(&symbol));
+    assert!(!MachoParser::is_export_symbol(&symbol));
+}
+
+#[test]
+fn undefined_external_symbol_is_an_import() {
+    let symbol = nlist(0x01, 0, 0);
+    assert!(MachoParser::is_import_symbol(&symbol));
+    assert!(!MachoParser::is_export_symbol(&symbol));
+}
+
+#[test]
+fn common_symbol_is_not_an_import() {
+    // A common symbol has the undefined type and its size as the value; the
+    // object file itself provides it.
+    let symbol = nlist(0x01, 0, 8);
+    assert!(!MachoParser::is_import_symbol(&symbol));
 }
 
 #[test]
