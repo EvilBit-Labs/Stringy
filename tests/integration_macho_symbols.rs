@@ -150,6 +150,17 @@ fn test_local_symbols_flag_adds_rows_without_adding_exports() {
 }
 
 #[test]
+fn test_process_exports_macho_main_is_an_entry_point() {
+    // Mach-O spells `main` with the C underscore prefix.
+    let rows = json_rows(&[MACHO]);
+    let main = find_row(&rows, "_main").expect("_main row");
+
+    assert!(has_tag(main, "Export") && has_tag(main, "entry-point"));
+    let other = find_row(&rows, "_exported_function").expect("export row");
+    assert!(!has_tag(other, "entry-point"));
+}
+
+#[test]
 fn test_local_symbols_flag_rows_carry_no_tag_in_the_fixture() {
     // The classifier may tag a local row by its text; no local name in the
     // fixture matches a pattern, so every one of them is untagged here.

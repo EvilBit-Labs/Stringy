@@ -88,9 +88,10 @@ static FILEIO_APIS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 });
 
 /// Known program entry-point symbol names. Matching exports gain
-/// [`Tag::EntryPoint`].
+/// [`Tag::EntryPoint`]. `_main` is `main` as Mach-O (and 32-bit Windows)
+/// symbol tables spell it, with the C underscore prefix.
 static ENTRY_POINTS: LazyLock<HashSet<&'static str>> =
-    LazyLock::new(|| HashSet::from(["main", "_start", "DllMain", "WinMain", "wWinMain"]));
+    LazyLock::new(|| HashSet::from(["main", "_main", "_start", "DllMain", "WinMain", "wWinMain"]));
 
 /// Builds the row every name-derived string starts from: UTF-8 text with no
 /// file offset.

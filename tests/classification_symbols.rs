@@ -172,6 +172,7 @@ fn entry_point_exports_gain_entry_point_tag() {
     let classifier = ImportClassifier::new();
     let exports = vec![
         ExportInfo::new("main".to_string(), 0x1000),
+        ExportInfo::new("_main".to_string(), 0x1800),
         ExportInfo::new("DllMain".to_string(), 0x2000),
         ExportInfo::new("_start".to_string(), 0x3000),
         ExportInfo::new("WinMain".to_string(), 0x4000),
@@ -181,7 +182,7 @@ fn entry_point_exports_gain_entry_point_tag() {
 
     let strings = classifier.process_exports(&exports);
 
-    for name in ["main", "DllMain", "_start", "WinMain", "wWinMain"] {
+    for name in ["main", "_main", "DllMain", "_start", "WinMain", "wWinMain"] {
         let s = find(&strings, name);
         assert!(
             s.tags.contains(&Tag::EntryPoint),
