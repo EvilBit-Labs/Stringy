@@ -6,7 +6,8 @@
 use assert_cmd::cargo_bin_cmd;
 use std::fs;
 use stringy::container::{ContainerParser, ElfParser, MachoParser, PeParser};
-use stringy::types::ContainerInfo;
+use stringy::extraction::{BasicExtractor, ExtractionConfig, StringExtractor};
+use stringy::types::{ContainerInfo, StringSource};
 
 const MACHO_FIXTURES: [&str; 2] = ["test_binary_macho", "test_binary_macho_arm64"];
 const EXPECTED_EXPORTS: usize = 5;
@@ -30,7 +31,7 @@ fn parse_fixture(name: &str) -> ContainerInfo {
 }
 
 #[test]
-fn exports_are_only_the_defined_external_symbols() {
+fn test_extract_exports_only_defined_external() {
     for fixture in MACHO_FIXTURES {
         let info = parse_fixture(fixture);
         let names: Vec<&str> = info.exports.iter().map(|e| e.name.as_str()).collect();
@@ -45,7 +46,7 @@ fn exports_are_only_the_defined_external_symbols() {
 }
 
 #[test]
-fn imports_are_only_the_undefined_symbols() {
+fn test_extract_imports_only_undefined() {
     for fixture in MACHO_FIXTURES {
         let info = parse_fixture(fixture);
         let paths: Vec<&str> = info
@@ -64,7 +65,7 @@ fn imports_are_only_the_undefined_symbols() {
 }
 
 #[test]
-fn local_symbols_are_the_defined_symbols_that_are_not_exported() {
+fn test_extract_local_symbols_defined_not_exported() {
     let info = parse_fixture("test_binary_macho");
 
     assert_eq!(info.local_symbols.len(), EXPECTED_LOCALS_X86_64);
@@ -79,7 +80,7 @@ fn local_symbols_are_the_defined_symbols_that_are_not_exported() {
 }
 
 #[test]
-fn elf_and_pe_containers_report_no_local_symbols() {
+fn test_parse_elf_and_pe_report_no_local_symbols() {
     let elf = ElfParser::new()
         .parse(&read_fixture("test_binary_elf"))
         .expect("parse ELF fixture");
@@ -124,7 +125,7 @@ fn find_row<'a>(rows: &'a [serde_json::Value], text: &str) -> Option<&'a serde_j
 }
 
 #[test]
-fn local_symbols_flag_adds_rows_without_adding_exports() {
+fn test_local_symbols_flag_adds_rows_without_adding_exports() {
     let default = json_rows(&[MACHO]);
     let with_flag = json_rows(&[MACHO, "--local-symbols"]);
     let exports = |rows: &[serde_json::Value]| rows.iter().filter(|r| has_tag(r, "Export")).count();
@@ -135,7 +136,7 @@ fn local_symbols_flag_adds_rows_without_adding_exports() {
 }
 
 #[test]
-fn local_symbol_name_appears_only_with_the_flag() {
+fn test_local_symbols_flag_name_appears_only_with_the_flag() {
     let default = json_rows(&[MACHO]);
     let with_flag = json_rows(&[MACHO, "--local-symbols"]);
 
@@ -146,7 +147,7 @@ fn local_symbol_name_appears_only_with_the_flag() {
 }
 
 #[test]
-fn import_filter_never_shows_a_path_with_or_without_the_flag() {
+fn test_local_symbols_flag_import_filter_never_shows_a_path() {
     for args in [
         &[MACHO, "--only-tags", "import"][..],
         &[MACHO, "--only-tags", "import", "--local-symbols"],
@@ -161,22 +162,107 @@ fn import_filter_never_shows_a_path_with_or_without_the_flag() {
 }
 
 #[test]
-fn local_symbols_flag_works_in_raw_mode() {
+fn test_local_symbols_flag_works_in_raw_mode() {
     let rows = json_rows(&[MACHO, "--local-symbols", "--raw"]);
 
     assert!(find_row(&rows, LOCAL_NAME).is_some());
 }
 
 #[test]
-fn local_symbols_flag_changes_nothing_for_elf() {
+fn test_local_symbols_flag_changes_nothing_for_elf() {
     let sorted = |args: &[&str]| {
         let mut rows: Vec<String> = json_rows(args).iter().map(ToString::to_string).collect();
         rows.sort();
         rows
     };
 
-    assert_eq!(
-        sorted(&["tests/fixtures/test_binary_elf"]),
-        sorted(&["tests/fixtures/test_binary_elf", "--local-symbols"])
+    for input in [
+        "tests/fixtures/test_binary_elf",
+        "tests/fixtures/test_unknown.bin",
+    ] {
+        assert_eq!(sorted(&[input]), sorted(&[input, "--local-symbols"]));
+    }
+}
+
+#[test]
+fn test_local_symbols_flag_keeps_the_export_source_on_a_shared_name() {
+    // The fixture has an exported `__mh_execute_header` and a separate local
+    // symbol of the same name; the two merge into one row.
+    let rows = json_rows(&[MACHO, "--local-symbols"]);
+    let shared: Vec<_> = rows
+        .iter()
+        .filter(|row| row["text"] == "__mh_execute_header")
+        .collect();
+
+    assert_eq!(shared.len(), 1);
+    assert_eq!(shared[0]["source"], "ExportName");
+}
+
+#[test]
+fn test_local_symbols_flag_works_with_yara() {
+    let yara = |args: &[&str]| {
+        let output = cargo_bin_cmd!("stringy")
+            .args(args)
+            .arg("--yara")
+            .assert()
+            .success();
+        String::from_utf8(output.get_output().stdout.clone()).expect("utf-8 output")
+    };
+
+    assert!(!yara(&[MACHO]).contains(LOCAL_NAME));
+    assert!(yara(&[MACHO, "--local-symbols"]).contains(LOCAL_NAME));
+}
+
+#[test]
+fn test_collect_all_strings_no_local_rows_when_symbols_are_off() {
+    let data = read_fixture("test_binary_macho");
+    let info = parse_fixture("test_binary_macho");
+    let config = ExtractionConfig::default()
+        .with_include_symbols(false)
+        .with_include_local_symbols(true);
+
+    let strings = BasicExtractor::new()
+        .extract(&data, &info, &config)
+        .expect("extract strings");
+
+    assert!(!strings.is_empty());
+    assert!(
+        strings
+            .iter()
+            .all(|s| s.source != StringSource::LocalSymbol)
     );
+}
+
+#[test]
+fn test_readable_symbols_warns_about_an_unreadable_entry() {
+    // Point the first symbol's name past the end of the string table.
+    let mut data = read_fixture("test_binary_macho");
+    let goblin::Object::Mach(goblin::mach::Mach::Binary(macho)) =
+        goblin::Object::parse(&data).expect("parse fixture")
+    else {
+        panic!("fixture is a thin Mach-O file");
+    };
+    let symtab = macho
+        .load_commands
+        .iter()
+        .find_map(|lc| match lc.command {
+            goblin::mach::load_command::CommandVariant::Symtab(symtab) => Some(symtab),
+            _ => None,
+        })
+        .expect("symbol table load command");
+    let first_name_offset = symtab.symoff as usize;
+    data[first_name_offset..first_name_offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("damaged_macho");
+    fs::write(&path, &data).expect("write damaged fixture");
+
+    cargo_bin_cmd!("stringy")
+        .arg(&path)
+        .arg("--json")
+        .assert()
+        .success()
+        .stderr(predicates::str::contains(
+            "Warning: 1 Mach-O symbol table entries could not be read",
+        ));
 }

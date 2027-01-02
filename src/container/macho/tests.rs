@@ -101,28 +101,28 @@ fn nlist(n_type: u8, n_sect: usize, n_value: u64) -> goblin::mach::symbols::Nlis
 }
 
 #[test]
-fn external_defined_symbol_is_an_export() {
+fn test_is_export_symbol_external_defined() {
     let symbol = nlist(0x0f, 1, 0x1000);
     assert!(MachoParser::is_export_symbol(&symbol));
     assert!(!MachoParser::is_import_symbol(&symbol));
 }
 
 #[test]
-fn local_defined_symbol_is_neither_export_nor_import() {
+fn test_is_export_symbol_local_defined() {
     let symbol = nlist(0x0e, 1, 0x1000);
     assert!(!MachoParser::is_export_symbol(&symbol));
     assert!(!MachoParser::is_import_symbol(&symbol));
 }
 
 #[test]
-fn private_extern_symbol_is_neither_export_nor_import() {
+fn test_is_export_symbol_private_extern() {
     let symbol = nlist(0x1f, 1, 0x1000);
     assert!(!MachoParser::is_export_symbol(&symbol));
     assert!(!MachoParser::is_import_symbol(&symbol));
 }
 
 #[test]
-fn function_stab_is_neither_export_nor_import() {
+fn test_is_export_symbol_function_stab() {
     // N_FUN carries a section and an address like a real function symbol.
     let symbol = nlist(0x24, 1, 0x1000);
     assert!(!MachoParser::is_export_symbol(&symbol));
@@ -130,7 +130,7 @@ fn function_stab_is_neither_export_nor_import() {
 }
 
 #[test]
-fn source_file_stab_is_not_an_import() {
+fn test_is_import_symbol_source_file_stab() {
     // N_SO has no section and no value, like an undefined symbol.
     let symbol = nlist(0x64, 0, 0);
     assert!(!MachoParser::is_import_symbol(&symbol));
@@ -138,28 +138,70 @@ fn source_file_stab_is_not_an_import() {
 }
 
 #[test]
-fn undefined_external_symbol_is_an_import() {
+fn test_is_import_symbol_undefined_external() {
     let symbol = nlist(0x01, 0, 0);
     assert!(MachoParser::is_import_symbol(&symbol));
     assert!(!MachoParser::is_export_symbol(&symbol));
 }
 
 #[test]
-fn common_symbol_is_not_an_import() {
+fn test_is_import_symbol_common() {
     // A common symbol has the undefined type and its size as the value; the
     // object file itself provides it.
     let symbol = nlist(0x01, 0, 8);
     assert!(!MachoParser::is_import_symbol(&symbol));
+    assert!(MachoParser::is_export_symbol(&symbol));
 }
 
 #[test]
-fn local_and_private_extern_symbols_are_local() {
+fn test_is_import_symbol_prebound_undefined() {
+    // Prebound undefined: another file defines it, and the value is the
+    // address prebinding gave it, so it can be nonzero.
+    for value in [0, 0x1000] {
+        let symbol = nlist(0x0d, 0, value);
+        assert!(MachoParser::is_import_symbol(&symbol));
+        assert!(!MachoParser::is_export_symbol(&symbol));
+        assert!(!MachoParser::is_local_symbol(&symbol));
+    }
+}
+
+#[test]
+fn test_is_export_symbol_defined_at_address_zero() {
+    assert!(MachoParser::is_export_symbol(&nlist(0x0f, 1, 0)));
+    assert!(MachoParser::is_local_symbol(&nlist(0x0e, 1, 0)));
+}
+
+#[test]
+fn test_symbol_address_indirect_symbol_has_none() {
+    // An indirect symbol's value is the string table offset of the name it
+    // stands for.
+    let indirect = nlist(0x0b, 0, 50);
+    assert!(MachoParser::is_export_symbol(&indirect));
+    assert_eq!(MachoParser::symbol_address(&indirect), 0);
+    assert_eq!(MachoParser::symbol_address(&nlist(0x0f, 1, 0x1000)), 0x1000);
+}
+
+#[test]
+fn test_extract_exports_indirect_symbol_gets_address_zero() {
+    let symbols = [
+        ("_alias", nlist(0x0b, 0, 50)),
+        ("_real", nlist(0x0f, 1, 0x1000)),
+    ];
+    let exports = MachoParser::extract_exports(&symbols);
+
+    let address = |name: &str| exports.iter().find(|e| e.name == name).map(|e| e.address);
+    assert_eq!(address("_alias"), Some(0));
+    assert_eq!(address("_real"), Some(0x1000));
+}
+
+#[test]
+fn test_is_local_symbol_local_and_private_extern() {
     assert!(MachoParser::is_local_symbol(&nlist(0x0e, 1, 0x1000)));
     assert!(MachoParser::is_local_symbol(&nlist(0x1f, 1, 0x1000)));
 }
 
 #[test]
-fn exports_imports_and_stabs_are_not_local() {
+fn test_is_local_symbol_exports_imports_and_stabs() {
     assert!(!MachoParser::is_local_symbol(&nlist(0x0f, 1, 0x1000)));
     assert!(!MachoParser::is_local_symbol(&nlist(0x01, 0, 0)));
     assert!(!MachoParser::is_local_symbol(&nlist(0x24, 1, 0x1000)));

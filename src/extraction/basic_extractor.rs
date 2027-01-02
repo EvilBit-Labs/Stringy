@@ -99,8 +99,8 @@ fn collect_all_strings(
     if config.include_symbols {
         all_strings.extend(extract_symbol_strings(container_info));
         // After the import and export rows: deduplication keeps the first
-        // occurrence's source and tags, so an export that shares its name
-        // with a local symbol stays an export.
+        // occurrence's source, so an export that shares its name with a local
+        // symbol keeps the export source.
         if config.include_local_symbols {
             all_strings.extend(
                 ImportClassifier::new().process_local_symbols(&container_info.local_symbols),

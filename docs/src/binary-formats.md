@@ -373,7 +373,7 @@ The Mach-O symbol table holds exported symbols, imported symbols, local symbols 
 
 A row added by `--local-symbols` has source `LocalSymbol`, offset 0 and the symbol's address. When a local symbol has the same name as an export, the two share one row and it stays tagged `export`.
 
-Exports come from the symbol table only: the export trie (`LC_DYLD_INFO`, `LC_DYLD_EXPORTS_TRIE`) is not read, so a stripped file can list fewer exports than it has. The source file paths that debug entries hold are not shown.
+Exports come from the symbol table only: the export trie (`LC_DYLD_INFO`, `LC_DYLD_EXPORTS_TRIE`) is not read, so a stripped file can list fewer exports than it has. The source file paths that debug entries hold are not read from the symbol table; one is shown only when a section also holds it. A symbol table entry that cannot be read is skipped, and a warning on stderr gives the count.
 
 ### Load Command Processing
 

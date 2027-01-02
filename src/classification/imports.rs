@@ -1,12 +1,14 @@
 //! Import/export symbol classification.
 //!
 //! Converts parsed [`ContainerInfo`] imports, exports, and section names into
-//! tagged, scored [`FoundString`]s. This is the single emission point for
-//! symbol strings in the extraction path: every import carries [`Tag::Import`]
+//! tagged, scored [`FoundString`]s. [`extract_symbol_strings`] emits these
+//! rows for the extraction path: every import carries [`Tag::Import`]
 //! (plus a semantic tag when its name matches a known crypto, network, or
 //! file-I/O API), every export carries [`Tag::Export`] (plus [`Tag::EntryPoint`]
 //! for known entry points), and each section name is emitted as a standalone
-//! row with [`StringSource::SectionName`].
+//! row with [`StringSource::SectionName`]. Local symbols are not part of that
+//! call: extraction adds them through [`ImportClassifier::process_local_symbols`]
+//! only when `ExtractionConfig::include_local_symbols` is set.
 //!
 //! Demangling is deliberately left to the pipeline's `classify_strings` (which
 //! runs under `catch_unwind` and is skipped in raw mode); the classifier only
@@ -89,6 +91,18 @@ static FILEIO_APIS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 static ENTRY_POINTS: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| HashSet::from(["main", "_start", "DllMain", "WinMain", "wWinMain"]));
 
+/// Builds the row every name-derived string starts from: UTF-8 text with no
+/// file offset.
+fn name_row(name: &str, source: StringSource) -> FoundString {
+    FoundString::new(
+        name.to_string(),
+        Encoding::Utf8,
+        0,
+        name.len() as u32,
+        source,
+    )
+}
+
 /// Classifies import/export symbols and section names into tagged strings.
 ///
 /// Stateless: tagging is the classifier's job. Demangling is performed once by
@@ -130,16 +144,9 @@ impl ImportClassifier {
                     .clone()
                     .unwrap_or_else(|| default_import_section(format).to_string());
 
-                let length = import.name.len() as u32;
-                let mut found = FoundString::new(
-                    import.name.clone(),
-                    Encoding::Utf8,
-                    0,
-                    length,
-                    StringSource::ImportName,
-                )
-                .with_tags(tags)
-                .with_section(section);
+                let mut found = name_row(&import.name, StringSource::ImportName)
+                    .with_tags(tags)
+                    .with_section(section);
 
                 if let Some(address) = import.address {
                     found = found.with_rva(address);
@@ -165,16 +172,9 @@ impl ImportClassifier {
         exports
             .iter()
             .map(|export| {
-                let length = export.name.len() as u32;
-                let mut found = FoundString::new(
-                    export.name.clone(),
-                    Encoding::Utf8,
-                    0,
-                    length,
-                    StringSource::ExportName,
-                )
-                .with_tags(vec![Tag::Export])
-                .with_rva(export.address);
+                let mut found = name_row(&export.name, StringSource::ExportName)
+                    .with_tags(vec![Tag::Export])
+                    .with_rva(export.address);
 
                 if ENTRY_POINTS.contains(found.text.as_str()) {
                     found.tags.push(Tag::EntryPoint);
@@ -195,15 +195,7 @@ impl ImportClassifier {
         local_symbols
             .iter()
             .map(|symbol| {
-                let length = symbol.name.len() as u32;
-                FoundString::new(
-                    symbol.name.clone(),
-                    Encoding::Utf8,
-                    0,
-                    length,
-                    StringSource::LocalSymbol,
-                )
-                .with_rva(symbol.address)
+                name_row(&symbol.name, StringSource::LocalSymbol).with_rva(symbol.address)
             })
             .collect()
     }
@@ -219,16 +211,7 @@ impl ImportClassifier {
         sections
             .iter()
             .filter(|section| !section.name.is_empty())
-            .map(|section| {
-                let length = section.name.len() as u32;
-                FoundString::new(
-                    section.name.clone(),
-                    Encoding::Utf8,
-                    0,
-                    length,
-                    StringSource::SectionName,
-                )
-            })
+            .map(|section| name_row(&section.name, StringSource::SectionName))
             .collect()
     }
 }
@@ -264,10 +247,11 @@ fn default_import_section(format: BinaryFormat) -> &'static str {
     }
 }
 
-/// Convert all symbols and section names in a [`ContainerInfo`] into tagged
-/// `FoundString`s.
+/// Convert the imports, exports and section names in a [`ContainerInfo`] into
+/// tagged `FoundString`s.
 ///
-/// This is the single symbol emission point routed into the extraction path.
+/// Local symbols (`ContainerInfo::local_symbols`) are not included; see
+/// [`ImportClassifier::process_local_symbols`].
 #[must_use]
 pub fn extract_symbol_strings(container_info: &ContainerInfo) -> Vec<FoundString> {
     let classifier = ImportClassifier::new();

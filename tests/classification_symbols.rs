@@ -198,7 +198,7 @@ fn entry_point_exports_gain_entry_point_tag() {
 // --- Section names (R8) ------------------------------------------------------
 
 #[test]
-fn local_symbols_become_untagged_rows_with_their_address() {
+fn test_process_local_symbols_untagged_rows_with_their_address() {
     let locals = [
         LocalSymbolInfo::new("_helper".to_string(), 0x1000),
         LocalSymbolInfo::new("_state".to_string(), 0x2000),

@@ -5,7 +5,7 @@ use crate::types::{
     SectionType, StringyError,
 };
 use goblin::Object;
-use goblin::mach::symbols::{N_PEXT, Nlist};
+use goblin::mach::symbols::{N_INDR, N_PBUD, N_PEXT, Nlist};
 use goblin::mach::{Mach, MachO};
 
 /// Parser for Mach-O (Mach Object) binaries.
@@ -120,24 +120,34 @@ impl MachoParser {
         }
     }
 
-    /// Extracts import information from the Mach-O symbol table.
+    /// Reads the symbol table once, keeping the entries that can be decoded.
     ///
-    /// An import is an undefined symbol that is not a debug entry (stab).
-    fn extract_imports(&self, macho: &MachO) -> Vec<ImportInfo> {
+    /// An entry that cannot be read (a name offset outside the string table, a
+    /// table cut short) is skipped and one warning says how many were: without
+    /// it a damaged or tampered table looks like a shorter, clean one.
+    fn readable_symbols<'a>(macho: &MachO<'a>) -> Vec<(&'a str, Nlist)> {
         let Some(symbols) = &macho.symbols else {
             return Vec::new();
         };
 
+        let (entries, unreadable): (Vec<_>, Vec<_>) =
+            symbols.iter().partition(|entry| entry.is_ok());
+        if !unreadable.is_empty() {
+            eprintln!(
+                "Warning: {} Mach-O symbol table entries could not be read; \
+                 some import, export and local symbol names may be missing",
+                unreadable.len()
+            );
+        }
+        entries.into_iter().flatten().collect()
+    }
+
+    /// Lists the imports: undefined symbols that are not debug entries (stabs).
+    fn extract_imports(symbols: &[(&str, Nlist)]) -> Vec<ImportInfo> {
         symbols
             .iter()
-            .flatten()
-            .filter_map(|(name, nlist)| {
-                if Self::is_import_symbol(&nlist) {
-                    Some(ImportInfo::new(name.to_string()).with_address(nlist.n_value))
-                } else {
-                    None
-                }
-            })
+            .filter(|(_, nlist)| Self::is_import_symbol(nlist))
+            .map(|(name, nlist)| ImportInfo::new((*name).to_string()).with_address(nlist.n_value))
             .collect()
     }
 
@@ -146,30 +156,22 @@ impl MachoParser {
     /// The stab test comes first because a stab's other fields do not mean what
     /// they mean on an ordinary symbol. The value test excludes common symbols,
     /// which have the undefined type but carry their size as the value and are
-    /// provided by the file itself.
+    /// provided by the file itself. A prebound undefined symbol is an import
+    /// whatever its value: it holds the address prebinding gave it.
     fn is_import_symbol(nlist: &Nlist) -> bool {
-        !nlist.is_stab() && nlist.is_undefined() && nlist.n_value == 0
+        !nlist.is_stab()
+            && ((nlist.is_undefined() && nlist.n_value == 0) || nlist.get_type() == N_PBUD)
     }
 
-    /// Extracts export information from Mach-O symbol table.
-    ///
-    /// An export is a defined external symbol that is neither private extern
-    /// nor a debug entry (stab). Local symbols are not exports.
-    fn extract_exports(&self, macho: &MachO) -> Vec<ExportInfo> {
-        let Some(symbols) = &macho.symbols else {
-            return Vec::new();
-        };
-
+    /// Lists the exports: defined external symbols that are neither private
+    /// extern nor debug entries (stabs). Local symbols are not exports.
+    fn extract_exports(symbols: &[(&str, Nlist)]) -> Vec<ExportInfo> {
         symbols
             .iter()
-            .flatten()
-            .filter_map(|(name, nlist)| {
-                if Self::is_export_symbol(&nlist) && Self::is_meaningful_symbol(name) {
-                    Some(ExportInfo::new(name.to_string(), nlist.n_value))
-                } else {
-                    None
-                }
+            .filter(|(name, nlist)| {
+                Self::is_export_symbol(nlist) && Self::is_meaningful_symbol(name)
             })
+            .map(|(name, nlist)| ExportInfo::new((*name).to_string(), Self::symbol_address(nlist)))
             .collect()
     }
 
@@ -179,21 +181,17 @@ impl MachoParser {
         Self::is_defined_symbol(nlist) && nlist.is_global() && nlist.n_type & N_PEXT == 0
     }
 
-    /// Collects the symbols the binary defines but does not export.
-    ///
-    /// Local and private extern symbols land here. Stabs never do.
-    fn extract_local_symbols(&self, macho: &MachO) -> Vec<LocalSymbolInfo> {
-        let Some(symbols) = &macho.symbols else {
-            return Vec::new();
-        };
-
+    /// Lists the symbols the binary defines but does not export: local and
+    /// private extern symbols. Stabs never land here.
+    fn extract_local_symbols(symbols: &[(&str, Nlist)]) -> Vec<LocalSymbolInfo> {
         symbols
             .iter()
-            .flatten()
             .filter(|(name, nlist)| {
                 Self::is_local_symbol(nlist) && Self::is_meaningful_symbol(name)
             })
-            .map(|(name, nlist)| LocalSymbolInfo::new(name.to_string(), nlist.n_value))
+            .map(|(name, nlist)| {
+                LocalSymbolInfo::new((*name).to_string(), Self::symbol_address(nlist))
+            })
             .collect()
     }
 
@@ -205,6 +203,18 @@ impl MachoParser {
     /// Checks if a symbol is defined by this file: not a stab and not an import.
     fn is_defined_symbol(nlist: &Nlist) -> bool {
         !nlist.is_stab() && !Self::is_import_symbol(nlist)
+    }
+
+    /// The address a defined symbol is at, or 0 when it has none.
+    ///
+    /// An indirect symbol is another symbol under a second name; its value is
+    /// the string table offset of that other name, not an address.
+    fn symbol_address(nlist: &Nlist) -> u64 {
+        if nlist.get_type() == N_INDR {
+            0
+        } else {
+            nlist.n_value
+        }
     }
 
     /// Determines if a symbol name is meaningful for analysis.
@@ -219,14 +229,15 @@ impl MachoParser {
     /// for string analysis including section types, addresses, and permissions.
     fn parse_single_macho(&self, macho: &MachO) -> Result<ContainerInfo> {
         let sections = self.extract_sections(macho)?;
-        let imports = self.extract_imports(macho);
-        let exports = self.extract_exports(macho);
+        let symbols = Self::readable_symbols(macho);
+        let imports = Self::extract_imports(&symbols);
+        let exports = Self::extract_exports(&symbols);
         // TODO: Load command strings will be integrated into the main extraction pipeline
         // once it's built. Use `stringy::extraction::extract_load_command_strings()` when ready.
 
         Ok(
             ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
-                .with_local_symbols(self.extract_local_symbols(macho)),
+                .with_local_symbols(Self::extract_local_symbols(&symbols)),
         )
     }
 
