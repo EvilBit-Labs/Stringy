@@ -8,7 +8,8 @@
 //! for known entry points), and each section name is emitted as a standalone
 //! row with [`StringSource::SectionName`]. Local symbols are not part of that
 //! call: extraction adds them through [`ImportClassifier::process_local_symbols`]
-//! only when `ExtractionConfig::include_local_symbols` is set.
+//! only when `ExtractionConfig::include_symbols` and `include_local_symbols`
+//! are both set.
 //!
 //! Demangling is deliberately left to the pipeline's `classify_strings` (which
 //! runs under `catch_unwind` and is skipped in raw mode); the classifier only
@@ -189,13 +190,17 @@ impl ImportClassifier {
     ///
     /// A local symbol is one the binary defines but does not export, so its
     /// row carries neither [`Tag::Export`] nor [`Tag::Import`]. The symbol's
-    /// address goes in `rva`; there is no file offset.
+    /// address goes in `rva` when it has one; there is no file offset.
     #[must_use]
     pub fn process_local_symbols(&self, local_symbols: &[LocalSymbolInfo]) -> Vec<FoundString> {
         local_symbols
             .iter()
             .map(|symbol| {
-                name_row(&symbol.name, StringSource::LocalSymbol).with_rva(symbol.address)
+                let found = name_row(&symbol.name, StringSource::LocalSymbol);
+                match symbol.address {
+                    Some(address) => found.with_rva(address),
+                    None => found,
+                }
             })
             .collect()
     }

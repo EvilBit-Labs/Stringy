@@ -200,18 +200,19 @@ fn entry_point_exports_gain_entry_point_tag() {
 #[test]
 fn test_process_local_symbols_untagged_rows_with_their_address() {
     let locals = [
-        LocalSymbolInfo::new("_helper".to_string(), 0x1000),
-        LocalSymbolInfo::new("_state".to_string(), 0x2000),
+        LocalSymbolInfo::new("_helper".to_string(), Some(0x1000)),
+        LocalSymbolInfo::new("_state".to_string(), Some(0)),
+        LocalSymbolInfo::new("_alias".to_string(), None),
     ];
 
     let rows = ImportClassifier::new().process_local_symbols(&locals);
 
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
     for (row, local) in rows.iter().zip(&locals) {
         assert_eq!(row.text, local.name);
         assert_eq!(row.source, StringSource::LocalSymbol);
         assert!(row.tags.is_empty());
-        assert_eq!(row.rva, Some(local.address));
+        assert_eq!(row.rva, local.address);
         assert_eq!(row.offset, 0);
     }
 }

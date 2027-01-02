@@ -5,7 +5,7 @@ use crate::types::{
     SectionType, StringyError,
 };
 use goblin::Object;
-use goblin::mach::symbols::{N_INDR, N_PBUD, N_PEXT, Nlist};
+use goblin::mach::symbols::{N_INDR, N_PBUD, N_PEXT, N_UNDF, Nlist};
 use goblin::mach::{Mach, MachO};
 
 /// Parser for Mach-O (Mach Object) binaries.
@@ -120,29 +120,8 @@ impl MachoParser {
         }
     }
 
-    /// Reads the symbol table once, keeping the entries that can be decoded.
-    ///
-    /// An entry that cannot be read (a name offset outside the string table, a
-    /// table cut short) is skipped and one warning says how many were: without
-    /// it a damaged or tampered table looks like a shorter, clean one.
-    fn readable_symbols<'a>(macho: &MachO<'a>) -> Vec<(&'a str, Nlist)> {
-        let Some(symbols) = &macho.symbols else {
-            return Vec::new();
-        };
-
-        let (entries, unreadable): (Vec<_>, Vec<_>) =
-            symbols.iter().partition(|entry| entry.is_ok());
-        if !unreadable.is_empty() {
-            eprintln!(
-                "Warning: {} Mach-O symbol table entries could not be read; \
-                 some import, export and local symbol names may be missing",
-                unreadable.len()
-            );
-        }
-        entries.into_iter().flatten().collect()
-    }
-
-    /// Lists the imports: undefined symbols that are not debug entries (stabs).
+    /// Lists the imports: undefined symbols with no value, and prebound
+    /// undefined symbols, that are not debug entries (stabs).
     fn extract_imports(symbols: &[(&str, Nlist)]) -> Vec<ImportInfo> {
         symbols
             .iter()
@@ -151,13 +130,14 @@ impl MachoParser {
             .collect()
     }
 
-    /// Checks if a symbol is one the binary imports: undefined and not a stab.
+    /// Checks if a symbol is one the binary imports: not a stab, and either
+    /// undefined with no value or prebound undefined.
     ///
     /// The stab test comes first because a stab's other fields do not mean what
     /// they mean on an ordinary symbol. The value test excludes common symbols,
     /// which have the undefined type but carry their size as the value and are
     /// provided by the file itself. A prebound undefined symbol is an import
-    /// whatever its value: it holds the address prebinding gave it.
+    /// whatever its value.
     fn is_import_symbol(nlist: &Nlist) -> bool {
         !nlist.is_stab()
             && ((nlist.is_undefined() && nlist.n_value == 0) || nlist.get_type() == N_PBUD)
@@ -171,7 +151,11 @@ impl MachoParser {
             .filter(|(name, nlist)| {
                 Self::is_export_symbol(nlist) && Self::is_meaningful_symbol(name)
             })
-            .map(|(name, nlist)| ExportInfo::new((*name).to_string(), Self::symbol_address(nlist)))
+            .map(|(name, nlist)| {
+                // `ExportInfo::address` is not optional: 0 stands for "none".
+                let address = Self::symbol_address(nlist).unwrap_or(0);
+                ExportInfo::new((*name).to_string(), address)
+            })
             .collect()
     }
 
@@ -205,35 +189,35 @@ impl MachoParser {
         !nlist.is_stab() && !Self::is_import_symbol(nlist)
     }
 
-    /// The address a defined symbol is at, or 0 when it has none.
+    /// The value of a defined symbol when that value is an address.
     ///
     /// An indirect symbol is another symbol under a second name; its value is
-    /// the string table offset of that other name, not an address.
-    fn symbol_address(nlist: &Nlist) -> u64 {
-        if nlist.get_type() == N_INDR {
-            0
-        } else {
-            nlist.n_value
-        }
+    /// the string table offset of that other name. A common symbol (a defined
+    /// entry of the undefined type) carries its size. Neither has an address.
+    fn symbol_address(nlist: &Nlist) -> Option<u64> {
+        (!matches!(nlist.get_type(), N_INDR | N_UNDF)).then_some(nlist.n_value)
     }
 
     /// Determines if a symbol name is meaningful for analysis.
-    /// Filters out single-character underscore symbols which are typically internal.
+    /// Filters out an empty name and a lone underscore, which name nothing.
     fn is_meaningful_symbol(name: &str) -> bool {
-        !name.starts_with('_') || name.len() > 1
+        !matches!(name, "" | "_")
     }
 
     /// Parses a single Mach-O binary and extracts container information.
     ///
     /// Processes all segments and their sections, extracting metadata needed
     /// for string analysis including section types, addresses, and permissions.
-    fn parse_single_macho(&self, macho: &MachO) -> Result<ContainerInfo> {
+    ///
+    /// `data` is the bytes `macho` was parsed from: the whole file, or one
+    /// architecture's slice of a fat file.
+    fn parse_single_macho(&self, macho: &MachO, data: &[u8]) -> Result<ContainerInfo> {
         let sections = self.extract_sections(macho)?;
-        let symbols = Self::readable_symbols(macho);
+        let symbols = symtab::read_symbols(macho, data);
         let imports = Self::extract_imports(&symbols);
         let exports = Self::extract_exports(&symbols);
-        // TODO: Load command strings will be integrated into the main extraction pipeline
-        // once it's built. Use `stringy::extraction::extract_load_command_strings()` when ready.
+        // TODO: Load command strings are not part of the extraction pipeline yet;
+        // `stringy::extraction::extract_load_command_strings()` reads them.
 
         Ok(
             ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
@@ -358,7 +342,7 @@ impl MachoParser {
         match mach {
             Mach::Binary(macho) => {
                 let info = self
-                    .parse_single_macho(macho)?
+                    .parse_single_macho(macho, data)?
                     .with_relocation_targets(super::relocations::macho_targets(macho, data));
                 let arch = CodeArch::from_macho_cputype(macho.header.cputype);
                 Ok(with_code_references(info, data, arch))
@@ -397,7 +381,7 @@ impl MachoParser {
         let arch_data = self.extract_architecture_data(&arch, data)?;
 
         match Object::parse(arch_data)? {
-            Object::Mach(Mach::Binary(macho)) => self.parse_single_macho(&macho),
+            Object::Mach(Mach::Binary(macho)) => self.parse_single_macho(&macho, arch_data),
             _ => Err(StringyError::ParseError(
                 "Invalid architecture data in fat binary".to_string(),
             )),
@@ -422,6 +406,8 @@ impl MachoParser {
         }
     }
 }
+
+mod symtab;
 
 #[cfg(test)]
 mod tests;

@@ -201,7 +201,9 @@ pub struct ContainerInfo {
     /// Symbols the binary defines but does not export (Mach-O only)
     ///
     /// Collected whether or not they are shown: extraction turns them into
-    /// rows only when `ExtractionConfig::include_local_symbols` is set.
+    /// rows only when `ExtractionConfig::include_symbols` and
+    /// `include_local_symbols` are both set. Empty for ELF and PE, whose
+    /// parsers do not collect them, so empty does not mean the file has none.
     pub local_symbols: Vec<LocalSymbolInfo>,
 }
 
@@ -270,13 +272,17 @@ pub struct ImportInfo {
 pub struct ExportInfo {
     /// Name of the exported symbol
     pub name: String,
-    /// Export address
+    /// Export address; 0 when the symbol has none (a Mach-O indirect or
+    /// common symbol), which a symbol at address 0 also reads as
     pub address: u64,
     /// Export ordinal (if available)
     pub ordinal: Option<u16>,
 }
 
 /// A symbol the binary defines but does not export
+///
+/// Only the Mach-O parser reports these: local symbols and private extern
+/// symbols, which the linker keeps out of the exported interface.
 ///
 /// This struct is marked `#[non_exhaustive]` to allow adding new fields without breaking
 /// downstream code. Use `LocalSymbolInfo::new()` to construct instances.
@@ -285,8 +291,9 @@ pub struct ExportInfo {
 pub struct LocalSymbolInfo {
     /// Name of the symbol
     pub name: String,
-    /// Address of the symbol
-    pub address: u64,
+    /// Address of the symbol; `None` when it has none (an indirect symbol
+    /// is a second name for another symbol, a common symbol has only a size)
+    pub address: Option<u64>,
 }
 
 /// Type of PE resource

@@ -15,6 +15,7 @@ const EXPECTED_IMPORTS: usize = 85;
 
 /// `nm -U` minus `nm -gU` on `test_binary_macho`: defined symbols that are not exported.
 const EXPECTED_LOCALS_X86_64: usize = 1644;
+const EXPECTED_LOCALS_ARM64: usize = 1681;
 
 fn read_fixture(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -69,6 +70,10 @@ fn test_extract_local_symbols_defined_not_exported() {
     let info = parse_fixture("test_binary_macho");
 
     assert_eq!(info.local_symbols.len(), EXPECTED_LOCALS_X86_64);
+    assert_eq!(
+        parse_fixture("test_binary_macho_arm64").local_symbols.len(),
+        EXPECTED_LOCALS_ARM64
+    );
     // A local can share a name with an export: the fixture has an exported
     // `__mh_execute_header` in `__TEXT` and a separate local one in `__DATA`.
     assert!(
@@ -130,9 +135,31 @@ fn test_local_symbols_flag_adds_rows_without_adding_exports() {
     let with_flag = json_rows(&[MACHO, "--local-symbols"]);
     let exports = |rows: &[serde_json::Value]| rows.iter().filter(|r| has_tag(r, "Export")).count();
 
-    assert!(with_flag.len() > default.len());
-    assert_eq!(exports(&with_flag), exports(&default));
-    assert!(exports(&default) > 0);
+    let imports = |rows: &[serde_json::Value]| rows.iter().filter(|r| has_tag(r, "Import")).count();
+    let locals =
+        |rows: &[serde_json::Value]| rows.iter().filter(|r| r["source"] == "LocalSymbol").count();
+
+    for rows in [&default, &with_flag] {
+        assert_eq!(exports(rows), EXPECTED_EXPORTS);
+        assert_eq!(imports(rows), EXPECTED_IMPORTS);
+    }
+    assert_eq!(locals(&default), 0);
+    // One local shares its name with an export and merges into that row.
+    assert_eq!(locals(&with_flag), EXPECTED_LOCALS_X86_64 - 1);
+    assert_eq!(with_flag.len(), default.len() + EXPECTED_LOCALS_X86_64 - 1);
+}
+
+#[test]
+fn test_local_symbols_flag_rows_carry_no_tag_in_the_fixture() {
+    // The classifier may tag a local row by its text; no local name in the
+    // fixture matches a pattern, so every one of them is untagged here.
+    let rows = json_rows(&[MACHO, "--local-symbols"]);
+
+    assert!(
+        rows.iter()
+            .filter(|row| row["source"] == "LocalSymbol")
+            .all(|row| row["tags"].as_array().is_some_and(Vec::is_empty))
+    );
 }
 
 #[test]
@@ -147,29 +174,43 @@ fn test_local_symbols_flag_name_appears_only_with_the_flag() {
 }
 
 #[test]
-fn test_local_symbols_flag_import_filter_never_shows_a_path() {
-    for args in [
-        &[MACHO, "--only-tags", "import"][..],
-        &[MACHO, "--only-tags", "import", "--local-symbols"],
-    ] {
-        let rows = json_rows(args);
-        assert!(!rows.is_empty());
-        assert!(
-            rows.iter()
-                .all(|row| { row["text"].as_str().is_some_and(|text| !text.contains('/')) })
+fn test_local_symbols_flag_import_and_export_filters_show_no_local_row() {
+    let sorted = |args: &[&str]| {
+        let mut rows: Vec<String> = json_rows(args).iter().map(ToString::to_string).collect();
+        rows.sort();
+        rows
+    };
+
+    for filter in ["import", "export"] {
+        let plain = sorted(&[MACHO, "--only-tags", filter]);
+        assert!(!plain.is_empty());
+        assert!(plain.iter().all(|row| !row.contains('/')), "{filter}");
+        assert_eq!(
+            plain,
+            sorted(&[MACHO, "--only-tags", filter, "--local-symbols"])
         );
     }
+}
+
+#[test]
+fn test_local_symbols_flag_exclude_filter_keeps_local_rows() {
+    let rows = json_rows(&[MACHO, "--local-symbols", "--no-tags", "export"]);
+
+    assert!(find_row(&rows, LOCAL_NAME).is_some());
+    assert!(rows.iter().all(|row| !has_tag(row, "Export")));
 }
 
 #[test]
 fn test_local_symbols_flag_works_in_raw_mode() {
     let rows = json_rows(&[MACHO, "--local-symbols", "--raw"]);
 
-    assert!(find_row(&rows, LOCAL_NAME).is_some());
+    let row = find_row(&rows, LOCAL_NAME).expect("local symbol row");
+    assert_eq!(row["source"], "LocalSymbol");
+    assert!(find_row(&json_rows(&[MACHO, "--raw"]), LOCAL_NAME).is_none());
 }
 
 #[test]
-fn test_local_symbols_flag_changes_nothing_for_elf() {
+fn test_local_symbols_flag_changes_nothing_for_elf_pe_or_unknown_input() {
     let sorted = |args: &[&str]| {
         let mut rows: Vec<String> = json_rows(args).iter().map(ToString::to_string).collect();
         rows.sort();
@@ -178,6 +219,7 @@ fn test_local_symbols_flag_changes_nothing_for_elf() {
 
     for input in [
         "tests/fixtures/test_binary_elf",
+        "tests/fixtures/test_binary_pe.exe",
         "tests/fixtures/test_unknown.bin",
     ] {
         assert_eq!(sorted(&[input]), sorted(&[input, "--local-symbols"]));
@@ -233,36 +275,99 @@ fn test_collect_all_strings_no_local_rows_when_symbols_are_off() {
     );
 }
 
-#[test]
-fn test_readable_symbols_warns_about_an_unreadable_entry() {
-    // Point the first symbol's name past the end of the string table.
+/// Runs the CLI on a copy of the Mach-O fixture that `damage` has changed,
+/// given the file offset of its `LC_SYMTAB` command and the command itself.
+fn run_damaged(
+    damage: impl FnOnce(&mut [u8], usize, goblin::mach::load_command::SymtabCommand),
+) -> (Vec<serde_json::Value>, Vec<String>) {
     let mut data = read_fixture("test_binary_macho");
     let goblin::Object::Mach(goblin::mach::Mach::Binary(macho)) =
         goblin::Object::parse(&data).expect("parse fixture")
     else {
         panic!("fixture is a thin Mach-O file");
     };
-    let symtab = macho
+    let (offset, symtab) = macho
         .load_commands
         .iter()
         .find_map(|lc| match lc.command {
-            goblin::mach::load_command::CommandVariant::Symtab(symtab) => Some(symtab),
+            goblin::mach::load_command::CommandVariant::Symtab(symtab) => Some((lc.offset, symtab)),
             _ => None,
         })
         .expect("symbol table load command");
-    let first_name_offset = symtab.symoff as usize;
-    data[first_name_offset..first_name_offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    damage(&mut data, offset, symtab);
 
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("damaged_macho");
     fs::write(&path, &data).expect("write damaged fixture");
 
-    cargo_bin_cmd!("stringy")
+    let assert = cargo_bin_cmd!("stringy")
         .arg(&path)
         .arg("--json")
         .assert()
-        .success()
-        .stderr(predicates::str::contains(
-            "Warning: 1 Mach-O symbol table entries could not be read",
-        ));
+        .success();
+    let output = assert.get_output();
+    let rows = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json row"))
+        .collect();
+    let warnings = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .filter(|line| line.starts_with("Warning:"))
+        .map(str::to_string)
+        .collect();
+    (rows, warnings)
+}
+
+/// Offset of the entry count within an `LC_SYMTAB` command.
+const NSYMS_OFFSET: usize = 12;
+
+#[test]
+fn test_read_symbols_warns_once_about_unreadable_names_and_keeps_the_rest() {
+    // Point the first three symbols' names past the end of the string table.
+    let (rows, warnings) = run_damaged(|data, _, symtab| {
+        for index in 0..3 {
+            let entry = symtab.symoff as usize + index * 16;
+            data[entry..entry + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        }
+    });
+
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with("Warning: 3 Mach-O symbol table entries could not be read"),
+        "{warnings:?}"
+    );
+    assert!(warnings[0].contains("3 with an unreadable name"));
+    let main = find_row(&rows, "_main").expect("_main row");
+    assert!(has_tag(main, "Export"));
+    assert!(rows.iter().filter(|r| has_tag(r, "Import")).count() >= EXPECTED_IMPORTS - 3);
+}
+
+#[test]
+fn test_read_symbols_entry_count_past_the_end_of_the_file_is_reported() {
+    // The header claims the most entries the field can hold. Reading must
+    // finish and say so; before the count was checked against the file, each
+    // claimed entry cost memory.
+    let (rows, warnings) = run_damaged(|data, offset, _| {
+        let at = offset + NSYMS_OFFSET;
+        data[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    });
+
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("past the end of the file")),
+        "{warnings:?}"
+    );
+    assert!(find_row(&rows, "_main").is_some());
+}
+
+#[test]
+fn test_read_symbols_entry_count_below_the_symbol_index_is_reported() {
+    let (_, warnings) = run_damaged(|data, offset, _| {
+        let at = offset + NSYMS_OFFSET;
+        data[at..at + 4].copy_from_slice(&10u32.to_le_bytes());
+    });
+
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("LC_DYSYMTAB indexes"), "{warnings:?}");
 }

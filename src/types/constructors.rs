@@ -166,7 +166,7 @@ impl ExportInfo {
 impl LocalSymbolInfo {
     /// Create a new `LocalSymbolInfo` instance
     #[must_use]
-    pub fn new(name: String, address: u64) -> Self {
+    pub fn new(name: String, address: Option<u64>) -> Self {
         Self { name, address }
     }
 }

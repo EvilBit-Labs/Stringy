@@ -200,7 +200,8 @@ impl ExtractionConfig {
     }
 
     /// Sets whether to include the names of symbols the binary defines but
-    /// does not export (Mach-O only).
+    /// does not export (Mach-O only). Has no effect unless `include_symbols`
+    /// is on.
     #[must_use]
     pub fn with_include_local_symbols(mut self, include: bool) -> Self {
         self.include_local_symbols = include;

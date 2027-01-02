@@ -130,6 +130,18 @@ fn test_is_export_symbol_function_stab() {
 }
 
 #[test]
+fn test_is_defined_symbol_stab_whose_low_bits_read_as_a_symbol() {
+    // Without the stab test each of these would pass another one: N_GSYM
+    // (0x20) reads as undefined, N_OPT (0x3c) as prebound undefined, and 0x2f
+    // as a defined external symbol in a section.
+    for stab in [nlist(0x20, 0, 0), nlist(0x3c, 0, 0), nlist(0x2f, 1, 0x1000)] {
+        assert!(!MachoParser::is_import_symbol(&stab));
+        assert!(!MachoParser::is_export_symbol(&stab));
+        assert!(!MachoParser::is_local_symbol(&stab));
+    }
+}
+
+#[test]
 fn test_is_import_symbol_source_file_stab() {
     // N_SO has no section and no value, like an undefined symbol.
     let symbol = nlist(0x64, 0, 0);
@@ -177,20 +189,66 @@ fn test_symbol_address_indirect_symbol_has_none() {
     // stands for.
     let indirect = nlist(0x0b, 0, 50);
     assert!(MachoParser::is_export_symbol(&indirect));
-    assert_eq!(MachoParser::symbol_address(&indirect), 0);
-    assert_eq!(MachoParser::symbol_address(&nlist(0x0f, 1, 0x1000)), 0x1000);
+    assert_eq!(MachoParser::symbol_address(&indirect), None);
+    assert_eq!(
+        MachoParser::symbol_address(&nlist(0x0f, 1, 0x1000)),
+        Some(0x1000)
+    );
+    assert_eq!(MachoParser::symbol_address(&nlist(0x0f, 1, 0)), Some(0));
+}
+
+#[test]
+fn test_symbol_address_common_symbol_has_none() {
+    // A common symbol's value is its size.
+    assert_eq!(MachoParser::symbol_address(&nlist(0x01, 0, 8)), None);
+}
+
+#[test]
+fn test_extract_imports_carries_the_value_and_skips_defined_symbols() {
+    let symbols = [
+        ("_printf", nlist(0x01, 0, 0)),
+        ("_prebound", nlist(0x0d, 0, 0x4000)),
+        ("_common", nlist(0x01, 0, 8)),
+        ("_main", nlist(0x0f, 1, 0x1000)),
+    ];
+    let imports = MachoParser::extract_imports(&symbols);
+
+    let found: Vec<_> = imports
+        .iter()
+        .map(|i| (i.name.as_str(), i.address))
+        .collect();
+    assert_eq!(found, [("_printf", Some(0)), ("_prebound", Some(0x4000))]);
+}
+
+#[test]
+fn test_extract_local_symbols_address_and_name_filter() {
+    let symbols = [
+        ("_helper", nlist(0x0e, 1, 0x1000)),
+        ("_alias", nlist(0x1b, 0, 50)),
+        ("_", nlist(0x0e, 1, 0x2000)),
+        ("_main", nlist(0x0f, 1, 0x3000)),
+    ];
+    let locals = MachoParser::extract_local_symbols(&symbols);
+
+    let found: Vec<_> = locals
+        .iter()
+        .map(|l| (l.name.as_str(), l.address))
+        .collect();
+    assert_eq!(found, [("_helper", Some(0x1000)), ("_alias", None)]);
 }
 
 #[test]
 fn test_extract_exports_indirect_symbol_gets_address_zero() {
     let symbols = [
         ("_alias", nlist(0x0b, 0, 50)),
+        ("_common", nlist(0x01, 0, 8)),
         ("_real", nlist(0x0f, 1, 0x1000)),
     ];
     let exports = MachoParser::extract_exports(&symbols);
 
     let address = |name: &str| exports.iter().find(|e| e.name == name).map(|e| e.address);
     assert_eq!(address("_alias"), Some(0));
+    assert_eq!(address("_common"), Some(0));
     assert_eq!(address("_real"), Some(0x1000));
 }
 
@@ -217,6 +275,7 @@ fn test_meaningful_symbol_detection() {
 
     // Non-meaningful symbols
     assert!(!MachoParser::is_meaningful_symbol("_"));
+    assert!(!MachoParser::is_meaningful_symbol(""));
 }
 
 #[test]

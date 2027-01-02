@@ -369,11 +369,11 @@ The Mach-O symbol table holds exported symbols, imported symbols, local symbols 
 | Debug entry (stab)                               | no row              | no row                 |
 | Undefined symbol                                 | row tagged `import` | row tagged `import`    |
 | Defined, external, not private extern            | row tagged `export` | row tagged `export`    |
-| Any other defined symbol (local, private extern) | no row              | untagged row           |
+| Any other defined symbol (local, private extern) | no row              | row with neither tag   |
 
-A row added by `--local-symbols` has source `LocalSymbol`, offset 0 and the symbol's address. When a local symbol has the same name as an export, the two share one row and it stays tagged `export`.
+A row added by `--local-symbols` has source `LocalSymbol`, offset 0 and the symbol's address when it has one. It carries no `export` or `import` tag; other tags are added when its text matches a pattern, as for any row. When a local symbol has the same text as an earlier row (an export, or a string found in a section), the two share one row, which keeps its source and tags. A symbol with an empty name, or named only `_`, is not listed. An indirect symbol (a second name for another symbol) and a common symbol have no address.
 
-Exports come from the symbol table only: the export trie (`LC_DYLD_INFO`, `LC_DYLD_EXPORTS_TRIE`) is not read, so a stripped file can list fewer exports than it has. The source file paths that debug entries hold are not read from the symbol table; one is shown only when a section also holds it. A symbol table entry that cannot be read is skipped, and a warning on stderr gives the count.
+Exports come from the symbol table only: the export trie (`LC_DYLD_INFO`, `LC_DYLD_EXPORTS_TRIE`) is not read, so a stripped file can list fewer exports than it has. The source file paths that debug entries hold are not read from the symbol table; one is shown only when a section also holds it. A symbol table entry that cannot be read is skipped, and a warning on stderr gives the count: an entry the header counts past the end of the file, a name outside the string table or not valid UTF-8, or a type Mach-O does not define. Symbol names are read up to the size of the file in total; past that the rest of the table is not read, and a warning says so. For a fat (universal) file, sections and symbols come from the first architecture only.
 
 ### Load Command Processing
 
