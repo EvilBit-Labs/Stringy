@@ -31,8 +31,11 @@ pub(super) struct SymtabDamage {
     /// Entries whose name is outside the string table, unterminated in it, or
     /// not UTF-8.
     pub bad_name: usize,
-    /// Entries whose type is not one Mach-O defines.
-    pub unknown_type: usize,
+    /// Entries whose type is not one Mach-O defines, or that claim a section
+    /// without naming one (section ordinals start at 1).
+    pub invalid_type: usize,
+    /// The string table claims bytes past the end of the file.
+    pub strtab_cut_short: bool,
     /// Entries read before the name budget ran out, when it did.
     pub stopped_after: Option<usize>,
 }
@@ -58,13 +61,19 @@ pub(super) fn read_symbols<'a>(macho: &MachO, data: &'a [u8]) -> Vec<(&'a str, N
     };
 
     let (symbols, damage) = read_table(data, layout);
-    let unreadable = damage.past_end + damage.bad_name + damage.unknown_type;
+    let unreadable = damage.past_end + damage.bad_name + damage.invalid_type;
     if unreadable > 0 {
         eprintln!(
             "Warning: {unreadable} Mach-O symbol table entries could not be read \
-             ({} past the end of the file, {} with an unreadable name, {} of an unknown type); \
+             ({} past the end of the file, {} with an unreadable name, {} with an invalid type or section); \
              some import, export and local symbol names may be missing",
-            damage.past_end, damage.bad_name, damage.unknown_type
+            damage.past_end, damage.bad_name, damage.invalid_type
+        );
+    }
+    if damage.strtab_cut_short {
+        eprintln!(
+            "Warning: the Mach-O string table claims bytes past the end of the file; \
+             symbol names were read from the part the file holds"
         );
     }
     if let Some(count) = damage.stopped_after {
@@ -101,9 +110,10 @@ fn indexed_symbol_count(macho: &MachO) -> Option<usize> {
 /// Reads the table `layout` describes out of `data`.
 ///
 /// Debug entries (stabs) are dropped before their name is read, and so are
-/// entries with an empty name. The names kept add up to at most `data.len()`
-/// bytes: entries can share one name, so without that limit a small file could
-/// ask for any amount of name text.
+/// entries with an empty name. The name bytes examined add up to at most
+/// `data.len()`, whether or not the name could be kept: entries can share one
+/// name, so without that limit a small file could ask for any amount of name
+/// text, or for the same unreadable name to be scanned once per entry.
 pub(super) fn read_table(data: &[u8], layout: SymtabLayout) -> (Vec<(&str, Nlist)>, SymtabDamage) {
     let entry_size = if layout.is_64 {
         NLIST_SIZE_64
@@ -116,6 +126,7 @@ pub(super) fn read_table(data: &[u8], layout: SymtabLayout) -> (Vec<(&str, Nlist
 
     let mut damage = SymtabDamage {
         past_end: layout.nsyms.saturating_sub(table.len() / entry_size),
+        strtab_cut_short: layout.strsize > strtab.len(),
         ..SymtabDamage::default()
     };
     let mut symbols = Vec::new();
@@ -133,8 +144,11 @@ pub(super) fn read_table(data: &[u8], layout: SymtabLayout) -> (Vec<(&str, Nlist
         if nlist.is_stab() {
             continue;
         }
-        if ![N_UNDF, N_ABS, N_SECT, N_PBUD, N_INDR].contains(&nlist.get_type()) {
-            damage.unknown_type += 1;
+        let kind = nlist.get_type();
+        if ![N_UNDF, N_ABS, N_SECT, N_PBUD, N_INDR].contains(&kind)
+            || (kind == N_SECT && nlist.n_sect == 0)
+        {
+            damage.invalid_type += 1;
             continue;
         }
 
@@ -150,15 +164,16 @@ pub(super) fn read_table(data: &[u8], layout: SymtabLayout) -> (Vec<(&str, Nlist
                 damage.stopped_after = Some(index);
                 break;
             }
+            name_budget = name_budget.saturating_sub(window.len());
             damage.bad_name += 1;
             continue;
         };
+        // A name that cannot be kept is charged too, or entries sharing one
+        // long bad name would each scan it for free.
+        name_budget -= length;
         match window.get(..length).map(std::str::from_utf8) {
             Some(Ok("")) => {}
-            Some(Ok(name)) => {
-                name_budget -= length;
-                symbols.push((name, nlist));
-            }
+            Some(Ok(name)) => symbols.push((name, nlist)),
             _ => damage.bad_name += 1,
         }
     }
@@ -313,7 +328,50 @@ mod tests {
 
         assert!(symbols.is_empty());
         assert_eq!(damage.bad_name, 1);
-        assert_eq!(damage.unknown_type, 1);
+        assert_eq!(damage.invalid_type, 1);
+    }
+
+    #[test]
+    fn test_read_table_section_symbol_without_a_section_is_invalid() {
+        // `entry` gives every symbol section 1; clear it on this one.
+        let mut no_section = entry(1, EXTERNAL_SECT, 0x1000);
+        no_section[5] = 0;
+        let (data, layout) = file(&[no_section], b"\0_a\0");
+
+        let (symbols, damage) = read_table(&data, layout);
+
+        assert!(symbols.is_empty());
+        assert_eq!(damage.invalid_type, 1);
+    }
+
+    #[test]
+    fn test_read_table_string_table_past_the_end_of_the_file_is_reported() {
+        let (data, layout) = file(&[entry(1, EXTERNAL_SECT, 0)], b"\0_a\0");
+        let layout = SymtabLayout {
+            strsize: layout.strsize + 1,
+            ..layout
+        };
+
+        let (symbols, damage) = read_table(&data, layout);
+
+        assert_eq!(symbols[0].0, "_a");
+        assert!(damage.strtab_cut_short);
+    }
+
+    #[test]
+    fn test_read_table_shared_unreadable_name_is_charged() {
+        // Every entry names the same 100 byte string that is not UTF-8. Each
+        // scan is charged, so the read stops instead of scanning it 64 times.
+        let mut strtab = vec![0xff; 100];
+        strtab.push(0);
+        let entries: Vec<_> = (0..64).map(|_| entry(0, EXTERNAL_SECT, 0)).collect();
+        let (data, layout) = file(&entries, &strtab);
+
+        let (symbols, damage) = read_table(&data, layout);
+
+        assert!(symbols.is_empty());
+        assert!(damage.bad_name * 100 <= data.len());
+        assert_eq!(damage.stopped_after, Some(damage.bad_name));
     }
 
     #[test]

@@ -201,7 +201,7 @@ fn entry_point_exports_gain_entry_point_tag() {
 fn test_process_local_symbols_untagged_rows_with_their_address() {
     let locals = [
         LocalSymbolInfo::new("_helper".to_string(), Some(0x1000)),
-        LocalSymbolInfo::new("_state".to_string(), Some(0)),
+        LocalSymbolInfo::new("_state".to_string(), None).with_address(0),
         LocalSymbolInfo::new("_alias".to_string(), None),
     ];
 

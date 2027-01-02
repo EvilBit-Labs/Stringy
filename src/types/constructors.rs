@@ -169,6 +169,13 @@ impl LocalSymbolInfo {
     pub fn new(name: String, address: Option<u64>) -> Self {
         Self { name, address }
     }
+
+    /// Sets the address
+    #[must_use]
+    pub fn with_address(mut self, address: u64) -> Self {
+        self.address = Some(address);
+        self
+    }
 }
 
 impl ResourceMetadata {
