@@ -330,6 +330,8 @@ fn test_calculate_score_toolchain_path_is_demoted() {
         "/opt/ch/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
         r"C:\Users\u\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\a-1.0\src\lib.rs",
         "/home/u/.cargo/git/checkouts/a-0123456789abcdef/0123456/src/lib.rs",
+        "/opt/ch/git/checkouts/a-0123456789abcdef/0123456/src/lib.rs",
+        r"D:\ch\git\checkouts\a-0123456789abcdef\0123456\src\lib.rs",
         "/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library/core/src/fmt/mod.rs",
         r"/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library\alloc\src\string.rs",
         "/home/u/.rustup/toolchains/stable/lib/rustlib/src/rust/library/std/src/io/mod.rs",
@@ -363,6 +365,11 @@ fn test_calculate_score_other_paths_keep_their_boosts() {
     let paths = [
         "/home/u/project/src/main.rs",
         "/opt/rustc/notes.txt",
+        // `cargo` is matched as a whole directory name.
+        "/home/u/mycargo/registry/src/app/main.rs",
+        "/home/u/mycargo/git/checkouts/app/src/main.rs",
+        // Not the layout cargo gives a git checkout.
+        "/srv/git/checkouts/app-0123456789abcdef/src/main.rs",
         "/rustc/nightly/library/core/src/lib.rs",
         // Not a source file: something dropped into a cargo directory.
         "/home/u/.cargo/registry/src/payload.sh",
