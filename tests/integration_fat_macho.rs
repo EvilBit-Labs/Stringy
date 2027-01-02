@@ -126,3 +126,35 @@ fn test_run_fat_macho_slice_past_the_file_reports_the_extent() {
     );
     assert!(stderr.contains(&extent), "{stderr}");
 }
+
+/// The code sweep reads the same section, so it must not warn about the cut
+/// a second time.
+#[test]
+fn test_run_fat_macho_cut_code_section_warns_once() {
+    let thin = with_oversized_section("__text", "__TEXT");
+
+    let (_, stderr) = run(&fat(&thin, &[]));
+
+    let warnings: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.starts_with("Warning:"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{stderr}");
+    assert!(warnings[0].contains(CUT_WARNING), "{stderr}");
+}
+
+#[test]
+fn test_extract_load_command_strings_reads_the_slice_of_a_fat_macho() {
+    let thin = std::fs::read(FIXTURE).expect("fixture must exist");
+    let texts = |data: &[u8]| -> Vec<String> {
+        stringy::extraction::extract_load_command_strings(data)
+            .into_iter()
+            .map(|string| string.text)
+            .collect()
+    };
+
+    let expected = texts(&thin);
+
+    assert!(!expected.is_empty());
+    assert_eq!(texts(&fat(&thin, &[])), expected);
+}
