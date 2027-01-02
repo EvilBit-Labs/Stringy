@@ -152,7 +152,7 @@ fn rebase_slots(
 }
 
 /// The rebase opcode stream of a Mach-O: `Ok(None)` when it has none, and
-/// `Err` describing the declared range when it lies outside the file.
+/// `Err` describing the declared range when it lies outside the bytes the Mach-O was parsed from.
 fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Result<Option<&'a [u8]>, String> {
     let Some(info) = macho.load_commands.iter().find_map(|lc| match &lc.command {
         CommandVariant::DyldInfo(info) | CommandVariant::DyldInfoOnly(info) => Some(info),
@@ -170,7 +170,7 @@ fn rebase_ops<'a>(macho: &MachO, data: &'a [u8]) -> Result<Option<&'a [u8]>, Str
         .map(Some)
         .ok_or_else(|| {
             format!(
-                "LC_DYLD_INFO rebase stream at offset {:#x}, size {:#x} lies outside the {}-byte file",
+                "LC_DYLD_INFO rebase stream at offset {:#x}, size {:#x} lies outside the {}-byte Mach-O image",
                 info.rebase_off,
                 info.rebase_size,
                 data.len()
@@ -212,9 +212,10 @@ fn macho_walk(macho: &MachO, data: &[u8]) -> (Vec<u64>, Option<String>) {
     (targets, fault)
 }
 
-/// Collects the virtual addresses that a thin Mach-O's rebased pointers hold.
+/// Collects the virtual addresses that a Mach-O's rebased pointers hold.
 ///
-/// `data` must be the bytes `macho` was parsed from.
+/// `data` must be the bytes `macho` was parsed from: the whole file, or one
+/// architecture's slice of a fat file.
 pub(crate) fn macho_targets(macho: &MachO, data: &[u8]) -> Vec<u64> {
     let (targets, fault) = macho_walk(macho, data);
     if let Some(detail) = fault {

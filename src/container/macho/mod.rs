@@ -210,19 +210,31 @@ impl MachoParser {
     /// for string analysis including section types, addresses, and permissions.
     ///
     /// `data` is the bytes `macho` was parsed from: the whole file, or one
-    /// architecture's slice of a fat file.
-    fn parse_single_macho(&self, macho: &MachO, data: &[u8]) -> Result<ContainerInfo> {
-        let sections = self.extract_sections(macho)?;
+    /// architecture's slice of a fat file (`is_slice`). Section offsets in
+    /// the result are relative to `data`.
+    fn parse_single_macho(
+        &self,
+        macho: &MachO,
+        data: &[u8],
+        is_slice: bool,
+    ) -> Result<ContainerInfo> {
+        let mut sections = self.extract_sections(macho)?;
+        // Before the code sweep, which would otherwise warn about the same
+        // overrun a second time.
+        if is_slice {
+            Self::cut_at_slice_end(&mut sections, data.len() as u64);
+        }
         let symbols = symtab::read_symbols(macho, data);
         let imports = Self::extract_imports(&symbols);
         let exports = Self::extract_exports(&symbols);
         // TODO: Load command strings are not part of the extraction pipeline yet;
         // `stringy::extraction::extract_load_command_strings()` reads them.
 
-        Ok(
-            ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
-                .with_local_symbols(Self::extract_local_symbols(&symbols)),
-        )
+        let info = ContainerInfo::new(BinaryFormat::MachO, sections, imports, exports, None)
+            .with_local_symbols(Self::extract_local_symbols(&symbols))
+            .with_relocation_targets(super::relocations::macho_targets(macho, data));
+        let arch = CodeArch::from_macho_cputype(macho.header.cputype);
+        Ok(with_code_references(info, data, arch))
     }
 
     /// Extracts section information from all segments in the Mach-O binary.
@@ -340,16 +352,7 @@ impl MachoParser {
     /// Parse from an already-parsed goblin Mach object (avoids double-parse).
     pub fn parse_from(&self, mach: &Mach, data: &[u8]) -> Result<ContainerInfo> {
         match mach {
-            Mach::Binary(macho) => {
-                let info = self
-                    .parse_single_macho(macho, data)?
-                    .with_relocation_targets(super::relocations::macho_targets(macho, data));
-                let arch = CodeArch::from_macho_cputype(macho.header.cputype);
-                Ok(with_code_references(info, data, arch))
-            }
-            // A fat slice reports section offsets relative to the slice while
-            // strings are extracted from the whole file, so its string
-            // addresses cannot be matched; no targets are collected for it.
+            Mach::Binary(macho) => self.parse_single_macho(macho, data, false),
             Mach::Fat(fat) => self.parse_fat_binary(fat, data),
         }
     }
@@ -378,33 +381,63 @@ impl MachoParser {
         })?;
 
         let arch = arch?;
-        let arch_data = self.extract_architecture_data(&arch, data)?;
+        let arch_data = fat_slice(&arch, data).ok_or_else(|| {
+            StringyError::ParseError(format!(
+                "Architecture data at offset {:#x}, size {:#x} extends beyond the {}-byte file",
+                arch.offset,
+                arch.size,
+                data.len()
+            ))
+        })?;
 
         match Object::parse(arch_data)? {
-            Object::Mach(Mach::Binary(macho)) => self.parse_single_macho(&macho, arch_data),
+            Object::Mach(Mach::Binary(macho)) => {
+                let mut info = self.parse_single_macho(&macho, arch_data, true)?;
+                // Extraction reads the whole file, so the offsets must be
+                // file offsets.
+                for section in &mut info.sections {
+                    section.offset += u64::from(arch.offset);
+                }
+                Ok(info)
+            }
             _ => Err(StringyError::ParseError(
                 "Invalid architecture data in fat binary".to_string(),
             )),
         }
     }
 
-    /// Extracts architecture-specific data from a fat binary.
-    fn extract_architecture_data<'a>(
-        &self,
-        arch: &goblin::mach::fat::FatArch,
-        data: &'a [u8],
-    ) -> Result<&'a [u8]> {
-        let offset = arch.offset as usize;
-        let size = arch.size as usize;
-
-        if offset + size <= data.len() {
-            Ok(&data[offset..offset + size])
-        } else {
-            Err(StringyError::ParseError(
-                "Architecture data extends beyond file bounds".to_string(),
-            ))
+    /// Cuts each section at the end of its slice, so that it cannot reach the
+    /// bytes of another architecture. A zero-fill section has no bytes of its
+    /// own to lose, so cutting it is not reported.
+    fn cut_at_slice_end(sections: &mut [SectionInfo], slice_size: u64) {
+        // The first one cut, as it was claimed: one line however many there are.
+        let mut first_cut = None;
+        for section in sections {
+            let start = section.offset.min(slice_size);
+            let size = section.size.min(slice_size - start);
+            if size < section.size && section.has_loaded_data {
+                first_cut
+                    .get_or_insert_with(|| (section.name.clone(), section.offset, section.size));
+            }
+            section.offset = start;
+            section.size = size;
+        }
+        if let Some((name, offset, size)) = first_cut {
+            // The name comes from the file, so it is printed escaped.
+            eprintln!(
+                "Warning: a Mach-O section runs past the end of its architecture slice; \
+                 only the part inside the slice is read (first: {name:?} at offset {offset:#x}, \
+                 size {size:#x})"
+            );
         }
     }
+}
+
+/// The bytes of one architecture's slice of a fat file, or `None` when its
+/// declared extent does not lie inside the file.
+pub(crate) fn fat_slice<'a>(arch: &goblin::mach::fat::FatArch, data: &'a [u8]) -> Option<&'a [u8]> {
+    let offset = arch.offset as usize;
+    data.get(offset..offset.checked_add(arch.size as usize)?)
 }
 
 mod symtab;

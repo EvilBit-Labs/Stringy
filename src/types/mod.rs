@@ -186,9 +186,9 @@ pub struct ContainerInfo {
     ///
     /// Unordered and possibly with duplicates. Empty when none were
     /// collected, which is not the same as the binary having none: collection
-    /// is best effort and is skipped for fat Mach-O, for ELF machines other
-    /// than x86-64, x86, AArch64 and ARM, and by `ElfParser::parse_from`,
-    /// which has no file bytes to read.
+    /// is best effort and is skipped for ELF machines other than x86-64, x86,
+    /// AArch64 and ARM, and by `ElfParser::parse_from`, which has no file
+    /// bytes to read. A fat Mach-O reports the first architecture's targets.
     pub relocation_targets: Vec<u64>,
     /// Addresses that address-forming instructions in the binary's code
     /// produce, in the unit `FoundString::rva` uses
@@ -196,7 +196,8 @@ pub struct ContainerInfo {
     /// Unordered and possibly with duplicates. Collected by a linear sweep of
     /// the executable sections, so an entry is evidence that code refers to
     /// the address, not proof. Empty when this build has no sweep for the
-    /// architecture, for fat Mach-O and for `ElfParser::parse_from`.
+    /// architecture and for `ElfParser::parse_from`. A fat Mach-O reports the
+    /// first architecture's targets.
     pub code_reference_targets: Vec<u64>,
     /// Symbols the binary defines but does not export (Mach-O only)
     ///

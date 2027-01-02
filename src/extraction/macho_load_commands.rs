@@ -33,6 +33,7 @@
 //! }
 //! ```
 
+use crate::container::macho::fat_slice;
 use crate::types::{Encoding, FoundString, StringSource, Tag};
 use goblin::Object;
 use goblin::mach::{Mach, MachO};
@@ -63,7 +64,7 @@ pub fn extract_load_command_strings(data: &[u8]) -> Vec<FoundString> {
         Mach::Fat(fat) => {
             // For fat binaries, extract from first architecture (consistent with parser behavior)
             if let Some(Ok(arch)) = fat.iter_arches().next()
-                && let Ok(arch_data) = extract_architecture_data(&arch, data)
+                && let Some(arch_data) = fat_slice(&arch, data)
                 && let Ok(Object::Mach(Mach::Binary(macho))) = Object::parse(arch_data)
             {
                 return extract_from_single_macho(&macho);
@@ -180,25 +181,6 @@ fn is_framework_path(path: &str) -> bool {
 /// Check if a path contains @rpath, @executable_path, or @loader_path variables
 fn contains_rpath_variable(path: &str) -> bool {
     path.contains("@rpath") || path.contains("@executable_path") || path.contains("@loader_path")
-}
-
-/// Extract architecture-specific data from a fat binary
-fn extract_architecture_data<'a>(
-    arch: &goblin::mach::fat::FatArch,
-    data: &'a [u8],
-) -> Result<&'a [u8], ()> {
-    let offset = arch.offset as usize;
-    let size = arch.size as usize;
-
-    if let Some(end) = offset.checked_add(size) {
-        if end <= data.len() {
-            Ok(&data[offset..end])
-        } else {
-            Err(())
-        }
-    } else {
-        Err(())
-    }
 }
 
 #[cfg(test)]

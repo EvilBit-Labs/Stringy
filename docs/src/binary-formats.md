@@ -438,7 +438,7 @@ Each parser collects two sets of addresses: those that relocated data pointers p
 | ------ | --------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | ELF    | Relative dynamic relocations (`R_*_RELATIVE`) for x86-64, x86, AArch64, ARM | Packed `DT_RELR` relocations, object files, other architectures |
 | PE     | Base relocations of type `DIR64` and `HIGHLOW`                              | Other base relocation types                                     |
-| Mach-O | Pointer-type entries of the `LC_DYLD_INFO` rebase table                     | Chained fixups, bind tables, fat binaries                       |
+| Mach-O | Pointer-type entries of the `LC_DYLD_INFO` rebase table                     | Chained fixups, bind tables                                     |
 
 Code evidence is the same for all three formats. It depends on the architecture:
 
@@ -448,7 +448,7 @@ Code evidence is the same for all three formats. It depends on the architecture:
 | ARM64        | `ADR`; `ADRP` followed by `ADD` while the register holds the page | `ADRP` followed by a load, literal loads               |
 | Others       | None                                                              | 32-bit x86 and ARM, MIPS, PowerPC, RISC-V and the rest |
 
-Fat Mach-O binaries get no code evidence, as they get no relocation evidence.
+A fat (universal) Mach-O gets both kinds of evidence for its first architecture only, the one its sections come from.
 
 Strings scanned from zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) and from ELF sections that are not mapped at run time (`.comment`, `.debug_str`) are never marked: those sections have no loaded bytes of their own. Bytes in code sections are never marked either, because addresses in code lead to functions.
 
