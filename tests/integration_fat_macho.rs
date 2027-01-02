@@ -44,10 +44,10 @@ fn run(data: &[u8]) -> (Vec<Value>, String) {
     (rows, String::from_utf8_lossy(&output.stderr).into_owned())
 }
 
-/// The thin fixture with one section's size patched to run past the file.
-fn with_oversized_section(section: &str, segment: &str) -> Vec<u8> {
+/// The thin fixture with `bytes` written `at` bytes into one section header.
+fn with_patched_section(section: &str, segment: &str, at: usize, bytes: &[u8]) -> Vec<u8> {
     let mut thin = std::fs::read(FIXTURE).expect("fixture must exist");
-    // `sectname` and `segname` of the section header; `size` is 40 bytes in.
+    // A section header starts with `sectname` and `segname`.
     let mut name = [0_u8; 32];
     name[..section.len()].copy_from_slice(section.as_bytes());
     name[16..16 + segment.len()].copy_from_slice(segment.as_bytes());
@@ -55,8 +55,14 @@ fn with_oversized_section(section: &str, segment: &str) -> Vec<u8> {
         .windows(name.len())
         .position(|window| window == name)
         .expect("fixture must have the section header");
-    thin[header + 40..header + 48].copy_from_slice(&u64::from(u32::MAX).to_le_bytes());
+    thin[header + at..header + at + bytes.len()].copy_from_slice(bytes);
     thin
+}
+
+/// The thin fixture with one section's size patched to run past the file.
+fn with_oversized_section(section: &str, segment: &str) -> Vec<u8> {
+    // `size` is 40 bytes into the header.
+    with_patched_section(section, segment, 40, &u64::from(u32::MAX).to_le_bytes())
 }
 
 fn pointed_at(rows: &[Value]) -> &Value {
@@ -161,4 +167,35 @@ fn test_extract_load_command_strings_reads_the_slice_of_a_fat_macho() {
 
     assert!(!expected.is_empty());
     assert_eq!(texts(&fat(&thin, &[])), expected);
+}
+
+#[test]
+fn test_run_fat_macho_section_starting_past_its_slice_reads_nothing() {
+    const MARKER: &str = "Outside.The.Slice.Marker";
+    const GAP: usize = 64;
+    let thin_len = std::fs::read(FIXTURE).expect("fixture must exist").len();
+    let start = u32::try_from(thin_len + GAP).expect("offset fits in u32");
+    // `offset` is 48 bytes into the header.
+    let thin = with_patched_section("__cstring", "__TEXT", 48, &start.to_le_bytes());
+    let mut tail = vec![0_u8; GAP];
+    tail.extend(MARKER.as_bytes());
+
+    let (rows, stderr) = run(&fat(&thin, &tail));
+
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row["text"].as_str().is_some_and(|t| t.contains(MARKER)))
+    );
+    assert!(stderr.contains(CUT_WARNING), "{stderr}");
+}
+
+#[test]
+fn test_run_thin_macho_section_past_the_file_has_no_slice_warning() {
+    let thin = with_oversized_section("__text", "__TEXT");
+
+    let (_, stderr) = run(&thin);
+
+    assert!(!stderr.contains(CUT_WARNING), "{stderr}");
+    assert!(stderr.contains("past the end of the file"), "{stderr}");
 }
