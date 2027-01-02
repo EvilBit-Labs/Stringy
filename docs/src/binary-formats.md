@@ -450,7 +450,7 @@ Code evidence is the same for all three formats. It depends on the architecture:
 
 A fat (universal) Mach-O gets both kinds of evidence for its first architecture only, the one its sections come from.
 
-Strings scanned from zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) and from ELF sections that are not mapped at run time (`.comment`, `.debug_str`) are never marked: those sections have no loaded bytes of their own. Bytes in code sections are never marked either, because addresses in code lead to functions.
+Zero-fill sections (`.bss`, `.tbss`, Mach-O zero-fill types) have no bytes in the file and are not scanned. Strings scanned from ELF sections that are not mapped at run time (`.comment`, `.debug_str`) are never marked: those sections have no loaded bytes of their own. Bytes in code sections are never marked either, because addresses in code lead to functions.
 
 ## Format Detection
 

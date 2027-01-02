@@ -78,6 +78,7 @@ impl SectionInfo {
             is_writable: false,
             weight,
             has_loaded_data: true,
+            has_file_data: true,
         }
     }
 
@@ -85,6 +86,13 @@ impl SectionInfo {
     #[must_use]
     pub fn with_loaded_data(mut self, has_loaded_data: bool) -> Self {
         self.has_loaded_data = has_loaded_data;
+        self
+    }
+
+    /// Sets whether the section has bytes of its own in the file
+    #[must_use]
+    pub fn with_file_data(mut self, has_file_data: bool) -> Self {
+        self.has_file_data = has_file_data;
         self
     }
 

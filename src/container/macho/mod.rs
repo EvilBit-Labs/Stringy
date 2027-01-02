@@ -284,7 +284,8 @@ impl MachoParser {
                     || Self::has_instructions(section.flags),
             )
             .with_writable(Self::is_writable_section(segment_name))
-            .with_loaded_data(!Self::is_zero_fill_section(section.flags)),
+            .with_loaded_data(!Self::is_zero_fill_section(section.flags))
+            .with_file_data(!Self::is_zero_fill_section(section.flags)),
         )
     }
 

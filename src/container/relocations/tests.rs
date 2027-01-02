@@ -29,6 +29,14 @@ pub(super) fn address_of(info: &crate::types::ContainerInfo, file_offset: u64) -
         .expect("offset must fall in a loaded section with an address")
 }
 
+pub(super) fn has_file_data(info: &crate::types::ContainerInfo, name: &str) -> bool {
+    info.sections
+        .iter()
+        .find(|s| s.name == name)
+        .expect("fixture must have the section")
+        .has_file_data
+}
+
 pub(super) fn has_loaded_data(info: &crate::types::ContainerInfo, name: &str) -> bool {
     info.sections
         .iter()
@@ -148,6 +156,11 @@ fn test_elf_sections_without_file_bytes_or_mapping_are_not_loaded_data() {
     assert!(!has_loaded_data(&info, ".bss"));
     assert!(!has_loaded_data(&info, ".comment"));
     assert!(has_loaded_data(&info, ".rodata"));
+    // Unmapped is not the same as zero-fill: `.comment` has file bytes.
+    assert!(!has_file_data(&info, ".tbss"));
+    assert!(!has_file_data(&info, ".bss"));
+    assert!(has_file_data(&info, ".comment"));
+    assert!(has_file_data(&info, ".rodata"));
 }
 
 const PE_IMAGE_BASE: u64 = 0x1_4000_0000;

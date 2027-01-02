@@ -375,6 +375,7 @@ impl ElfParser {
                 .with_writable(
                     section.sh_flags & (goblin::elf::section_header::SHF_WRITE as u64) != 0,
                 )
+                .with_file_data(section.sh_type != goblin::elf::section_header::SHT_NOBITS)
                 // The header's address is trusted only when a loadable
                 // segment maps the section's file bytes to it.
                 .with_loaded_data(

@@ -2,7 +2,19 @@
 //!
 //! This module provides shared utility functions used across multiple extractors.
 
-use crate::types::Result;
+use crate::types::{Result, SectionInfo};
+
+/// The bytes a section scan reads: the section's range cut at the end of
+/// `data`. Empty for a section with no bytes in the file, whose recorded
+/// offset points at bytes that belong to something else.
+pub(crate) fn section_bytes<'a>(section: &SectionInfo, data: &'a [u8]) -> &'a [u8] {
+    if !section.has_file_data {
+        return &[];
+    }
+    let start = section.offset as usize;
+    let end = start.saturating_add(section.size as usize).min(data.len());
+    data.get(start..end).unwrap_or_default()
+}
 
 /// Decode UTF-16LE byte sequence to UTF-8 String
 ///

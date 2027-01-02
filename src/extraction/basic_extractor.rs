@@ -22,6 +22,7 @@ use super::pe_resources::extract_resource_strings;
 use super::referenced::{MIN_CODE_REFERENCED_CHARS, can_hold_referenced_strings, mark_referenced};
 use super::traits::{BasicExtractor, ExtractionConfig, StringExtractor};
 use super::utf16::{self, ByteOrder};
+use super::util::section_bytes;
 
 /// Collect all strings from sections, symbols, PE resources, and ELF debug info.
 ///
@@ -197,25 +198,10 @@ impl StringExtractor for BasicExtractor {
         section: &SectionInfo,
         config: &ExtractionConfig,
     ) -> Result<Vec<FoundString>> {
-        // Early return for zero-sized sections
-        if section.size == 0 {
+        let section_data = section_bytes(section, data);
+        if section_data.is_empty() {
             return Ok(Vec::new());
         }
-
-        // Validate section bounds
-        let section_offset = section.offset as usize;
-        let section_size = section.size as usize;
-
-        if section_offset >= data.len() {
-            return Ok(Vec::new());
-        }
-
-        let end_offset = section_offset
-            .checked_add(section_size)
-            .unwrap_or(data.len())
-            .min(data.len());
-
-        let section_data = &data[section_offset..end_offset];
 
         // Build noise filter config from extraction config
         let noise_filter_config = if config.noise_filtering_enabled {

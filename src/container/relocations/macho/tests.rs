@@ -1,6 +1,8 @@
 //! Tests for the Mach-O rebase interpreter
 
-use super::super::tests::{FIXTURE_URL, address_of, find_offset, has_loaded_data, read_fixture};
+use super::super::tests::{
+    FIXTURE_URL, address_of, find_offset, has_file_data, has_loaded_data, read_fixture,
+};
 use super::*;
 use crate::container::{ContainerParser, MachoParser};
 use crate::types::ContainerInfo;
@@ -222,6 +224,9 @@ fn test_macho_zero_fill_sections_are_not_loaded_data() {
     assert!(!has_loaded_data(&info, "__DATA,__thread_bss"));
     assert!(!has_loaded_data(&info, "__DATA,__bss"));
     assert!(has_loaded_data(&info, "__TEXT,__cstring"));
+    assert!(!has_file_data(&info, "__DATA,__thread_bss"));
+    assert!(!has_file_data(&info, "__DATA,__bss"));
+    assert!(has_file_data(&info, "__TEXT,__cstring"));
 }
 
 #[test]
