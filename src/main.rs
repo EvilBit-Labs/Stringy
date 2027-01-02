@@ -35,6 +35,9 @@ enum CliEncoding {
 
 const BYTES_PER_MEGABYTE: usize = 1024 * 1024;
 
+/// Rows shown by default when the table goes to a terminal.
+const DEFAULT_TERMINAL_ROW_LIMIT: usize = 100;
+
 /// Parse a positive usize (>= 1) from a CLI argument.
 fn parse_positive_usize(s: &str) -> Result<usize, String> {
     let value: usize = s
@@ -136,7 +139,7 @@ struct Cli {
     #[arg(short = 'm', long = "min-len", value_name = "N", value_parser = parse_positive_usize)]
     min_len: Option<usize>,
 
-    /// Show only the top N strings by score
+    /// Show only the top N strings by score [default: 100 in a terminal table without --raw, otherwise all]
     #[arg(short = 't', long, value_name = "N", value_parser = parse_positive_usize)]
     top: Option<usize>,
 
@@ -186,6 +189,14 @@ impl Cli {
             }
             None => config,
         }
+    }
+
+    /// Row limit to apply when `--top` is not given. Only the table on a
+    /// terminal is bounded: pipes, `--json`, `--yara` and `--raw` get every row.
+    fn default_row_limit(&self, stdout_is_terminal: bool) -> Option<usize> {
+        let is_bounded =
+            stdout_is_terminal && self.top.is_none() && !self.raw && !self.json && !self.yara;
+        is_bounded.then_some(DEFAULT_TERMINAL_ROW_LIMIT)
     }
 
     /// Effective include-tag set: explicit `--only-tags` plus the convenience
@@ -286,6 +297,10 @@ fn run(cli: &Cli) -> Result<(), StringyError> {
         .with_raw_mode(cli.raw)
         .with_show_summary(cli.summary)
         .with_output_format(output_format);
+    let config = match cli.default_row_limit(std::io::stdout().is_terminal()) {
+        Some(n) => config.with_row_limit(n),
+        None => config,
+    };
 
     Pipeline::new(config).run(&file_path)?;
 
@@ -397,6 +412,42 @@ mod tests {
 
         let config = Cli::parse_from(["stringy", "f", "--local-symbols"]).extraction_config();
         assert!(config.include_local_symbols);
+    }
+
+    fn row_limit(args: &[&str], stdout_is_terminal: bool) -> Option<usize> {
+        Cli::parse_from(["stringy", "f"].iter().chain(args)).default_row_limit(stdout_is_terminal)
+    }
+
+    #[test]
+    fn test_default_row_limit_bounds_the_terminal_table() {
+        let bounded: [&[&str]; 5] = [
+            &[],
+            &["--summary"],
+            &["--debug"],
+            &["--only-tags", "url"],
+            &["--imports", "--min-len", "8"],
+        ];
+        for args in bounded {
+            assert_eq!(row_limit(args, true), Some(100), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn test_default_row_limit_unbounded_for_pipes_and_explicit_output() {
+        assert_eq!(row_limit(&[], false), None);
+        assert_eq!(row_limit(&["--summary"], false), None);
+        for args in [&["--top", "500"][..], &["--raw"], &["--json"], &["--yara"]] {
+            assert_eq!(row_limit(args, true), None, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn test_top_help_states_the_default_row_limit() {
+        use clap::CommandFactory;
+        let help = Cli::command().render_help().to_string();
+        assert!(help.contains(&format!(
+            "default: {DEFAULT_TERMINAL_ROW_LIMIT} in a terminal"
+        )));
     }
 
     #[test]

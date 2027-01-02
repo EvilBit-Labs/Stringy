@@ -42,14 +42,15 @@ pub(super) fn format_table_tty(
     strings: &[FoundString],
     metadata: &OutputMetadata,
 ) -> Result<String> {
-    if strings.is_empty() && !metadata.show_summary {
-        return Ok(String::new());
-    }
-
     if strings.is_empty() {
-        return Ok(format_summary_block(metadata)
-            .trim_start_matches('\n')
-            .to_string());
+        let mut output = String::new();
+        if metadata.hidden_strings > 0 {
+            output.push_str(&format_hidden_notice(metadata.hidden_strings));
+        }
+        if metadata.show_summary {
+            output.push_str(&format_summary_block(metadata));
+        }
+        return Ok(output.trim_start_matches('\n').to_string());
     }
 
     let mut output = String::new();
@@ -117,11 +118,25 @@ pub(super) fn format_table_tty(
         output.pop();
     }
 
+    if metadata.hidden_strings > 0 {
+        output.push_str(&format_hidden_notice(metadata.hidden_strings));
+    }
+
     if metadata.show_summary {
         output.push_str(&format_summary_block(metadata));
     }
 
     Ok(output)
+}
+
+/// Format the line reporting the rows a display limit left out.
+fn format_hidden_notice(hidden: usize) -> String {
+    let (rows, them) = if hidden == 1 {
+        ("row", "it")
+    } else {
+        ("rows", "them")
+    };
+    format!("\n... {hidden} more {rows} (use --top N or pipe the output to see {them})")
 }
 
 /// Format the summary block appended after table output.
@@ -284,6 +299,54 @@ mod tests {
         assert!(result.contains("PE"));
         assert!(result.contains("shown"));
         assert!(result.contains("extracted"));
+    }
+
+    #[test]
+    fn test_format_table_tty_hidden_rows_reported_after_rows() {
+        let strings = vec![make_test_string("hello")];
+        let metadata = make_metadata().with_hidden_strings(47_620);
+        let result = format_table_with_mode(&strings, &metadata, true).unwrap();
+        assert_eq!(
+            result.lines().last(),
+            Some("... 47620 more rows (use --top N or pipe the output to see them)")
+        );
+        assert_eq!(result.lines().count(), 4);
+    }
+
+    #[test]
+    fn test_format_table_tty_one_hidden_row_is_singular() {
+        let strings = vec![make_test_string("hello")];
+        let metadata = make_metadata().with_hidden_strings(1);
+        let result = format_table_with_mode(&strings, &metadata, true).unwrap();
+        assert!(result.ends_with("\n... 1 more row (use --top N or pipe the output to see it)"));
+    }
+
+    #[test]
+    fn test_format_table_tty_hidden_rows_line_precedes_summary() {
+        let strings = vec![make_test_string("hello")];
+        let metadata = make_metadata()
+            .with_show_summary(true)
+            .with_hidden_strings(2);
+        let result = format_table_with_mode(&strings, &metadata, true).unwrap();
+        let notice = result.find("... 2 more rows").unwrap();
+        assert!(notice < result.find("Strings:").unwrap());
+    }
+
+    #[test]
+    fn test_format_table_tty_nothing_hidden_has_no_notice() {
+        let strings = vec![make_test_string("hello")];
+        let result = format_table_with_mode(&strings, &make_metadata(), true).unwrap();
+        assert!(!result.contains("more row"));
+    }
+
+    #[test]
+    fn test_format_table_tty_every_row_hidden_still_reports_the_count() {
+        let metadata = make_metadata().with_hidden_strings(2);
+        let result = format_table_with_mode(&[], &metadata, true).unwrap();
+        assert_eq!(
+            result,
+            "... 2 more rows (use --top N or pipe the output to see them)"
+        );
     }
 
     #[test]

@@ -120,6 +120,14 @@ pub struct PipelineConfig {
     pub output_format: OutputFormat,
     /// Display name of the binary being analyzed.
     pub binary_name: String,
+    /// Maximum rows to output, after filtering and `--top` (default: None).
+    ///
+    /// Applies to every output format and to raw mode. The number of rows cut is
+    /// passed on in `OutputMetadata::hidden_strings`, which only the terminal
+    /// table reports. The CLI sets this for terminal table output alone. A limit of 0
+    /// passes no rows to the formatter, which may still write its own output, such
+    /// as the count line or a summary.
+    pub row_limit: Option<usize>,
 }
 
 impl PipelineConfig {
@@ -134,6 +142,7 @@ impl PipelineConfig {
             show_summary: false,
             output_format: OutputFormat::Table,
             binary_name,
+            row_limit: None,
         }
     }
 
@@ -169,6 +178,13 @@ impl PipelineConfig {
     #[must_use]
     pub fn with_show_summary(mut self, show: bool) -> Self {
         self.show_summary = show;
+        self
+    }
+
+    /// Set the maximum number of rows to output.
+    #[must_use]
+    pub fn with_row_limit(mut self, row_limit: usize) -> Self {
+        self.row_limit = Some(row_limit);
         self
     }
 

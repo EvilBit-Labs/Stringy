@@ -113,7 +113,8 @@ pub struct OutputMetadata {
     pub format: OutputFormat,
     /// Total number of strings extracted.
     pub total_strings: usize,
-    /// Number of strings after filtering.
+    /// Number of strings passed to the formatter, after filtering and any row
+    /// limit. Rows the limit cut are counted in `hidden_strings`.
     pub filtered_strings: usize,
     /// Optional generated-at timestamp for deterministic outputs.
     ///
@@ -127,6 +128,9 @@ pub struct OutputMetadata {
     pub top_tags: Vec<(Tag, usize)>,
     /// Total analysis duration, populated when summary is enabled.
     pub analysis_duration: Option<Duration>,
+    /// Rows a display limit left out of the output. The terminal table reports
+    /// them in one line; other formats ignore the count.
+    pub hidden_strings: usize,
 }
 
 impl OutputMetadata {
@@ -148,6 +152,7 @@ impl OutputMetadata {
             binary_format: BinaryFormat::Unknown,
             top_tags: Vec::new(),
             analysis_duration: None,
+            hidden_strings: 0,
         }
     }
 
@@ -183,6 +188,13 @@ impl OutputMetadata {
     #[must_use]
     pub fn with_analysis_duration(mut self, duration: Duration) -> Self {
         self.analysis_duration = Some(duration);
+        self
+    }
+
+    /// Set the number of rows a display limit left out.
+    #[must_use]
+    pub fn with_hidden_strings(mut self, hidden_strings: usize) -> Self {
+        self.hidden_strings = hidden_strings;
         self
     }
 
@@ -292,6 +304,8 @@ mod tests {
         assert_eq!(metadata.binary_format, BinaryFormat::Unknown);
         assert!(metadata.top_tags.is_empty());
         assert!(metadata.analysis_duration.is_none());
+        assert_eq!(metadata.hidden_strings, 0);
+        assert_eq!(metadata.with_hidden_strings(7).hidden_strings, 7);
     }
 
     #[test]

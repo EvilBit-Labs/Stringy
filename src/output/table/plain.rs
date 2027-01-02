@@ -50,6 +50,14 @@ mod tests {
     }
 
     #[test]
+    fn test_format_table_plain_hidden_rows_not_reported() {
+        let strings = vec![make_test_string("hello")];
+        let metadata = make_metadata().with_hidden_strings(5);
+        let result = format_table_with_mode(&strings, &metadata, false).unwrap();
+        assert_eq!(result, "hello");
+    }
+
+    #[test]
     fn multiple_strings_plain_mode() {
         let strings = vec![
             make_test_string("first"),
