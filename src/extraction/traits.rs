@@ -50,6 +50,10 @@ pub struct ExtractionConfig {
     pub section_priority: Vec<SectionType>,
     /// Whether to include import/export names (default: true)
     pub include_symbols: bool,
+    /// Whether to include the names of symbols the binary defines but does
+    /// not export (default: false). Mach-O only, and only when
+    /// `include_symbols` is on.
+    pub include_local_symbols: bool,
     /// Minimum length for ASCII strings (default: 1, same as min_length)
     pub min_ascii_length: usize,
     /// Minimum length for UTF-16 strings (default: 1, for future use)
@@ -115,6 +119,7 @@ impl Default for ExtractionConfig {
             utf16_confidence_threshold: 0.5,
             enable_deduplication: true,
             dedup_threshold: None,
+            include_local_symbols: false,
             read_dwarf: true,
             max_dwarf_bytes: DEFAULT_MAX_DWARF_BYTES,
         }
@@ -191,6 +196,15 @@ impl ExtractionConfig {
     #[must_use]
     pub fn with_utf16_byte_order(mut self, byte_order: ByteOrder) -> Self {
         self.utf16_byte_order = byte_order;
+        self
+    }
+
+    /// Sets whether to include the names of symbols the binary defines but
+    /// does not export (Mach-O only). Has no effect unless `include_symbols`
+    /// is on.
+    #[must_use]
+    pub fn with_include_local_symbols(mut self, include: bool) -> Self {
+        self.include_local_symbols = include;
         self
     }
 

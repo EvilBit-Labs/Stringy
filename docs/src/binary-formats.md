@@ -360,6 +360,21 @@ Used on macOS and iOS for executables, frameworks, and libraries.
 - **Fat Binaries**: Multi-architecture support
 - **String Pools**: Centralized string storage in `__cstring`
 
+### Symbol Classification
+
+The Mach-O symbol table holds exported symbols, imported symbols, local symbols and debug entries (stabs) side by side. Stringy reads each entry's type byte to tell them apart:
+
+| Entry                                            | Default             | With `--local-symbols` |
+| ------------------------------------------------ | ------------------- | ---------------------- |
+| Debug entry (stab)                               | no row              | no row                 |
+| Undefined symbol                                 | row tagged `import` | row tagged `import`    |
+| Defined, external, not private extern            | row tagged `export` | row tagged `export`    |
+| Any other defined symbol (local, private extern) | no row              | row with neither tag   |
+
+A row added by `--local-symbols` has source `LocalSymbol`, offset 0 and the symbol's address when it has one. It carries no `export` or `import` tag; other tags are added when its text matches a pattern, as for any row. When a local symbol has the same text as an earlier row (an export, or a string found in a section), the two share one row, which keeps its source and tags. A symbol with an empty name is not listed, and neither is an export or a local symbol named only `_` (an import of that name is). An indirect symbol (a second name for another symbol) and a common symbol have no address.
+
+Exports come from the symbol table only: the export trie (`LC_DYLD_INFO`, `LC_DYLD_EXPORTS_TRIE`) is not read, so a stripped file can list fewer exports than it has. The source file paths that debug entries hold are not read from the symbol table; one is shown only when a section also holds it. A symbol table entry that cannot be read is skipped, and a warning on stderr gives the count: an entry the header counts past the end of the file, a name outside the string table or not valid UTF-8, a type Mach-O does not define, or a symbol that claims a section without naming one. Symbol names are read up to the size of the file in total, counting names that turn out unreadable; past that the rest of the table is not read, and a warning says so. A string table that claims bytes past the end of the file is read as far as the file goes, with a warning. For a fat (universal) file, sections and symbols come from the first architecture only, and that architecture's size is the limit on names.
+
 ### Load Command Processing
 
 Mach-O load commands contain valuable strings:

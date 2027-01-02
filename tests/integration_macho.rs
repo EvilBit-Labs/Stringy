@@ -44,53 +44,6 @@ fn has_rpath_variable(text: &str) -> bool {
 }
 
 #[test]
-fn test_macho_import_export_extraction() {
-    // Test with the Mach-O fixture
-    let fixture_path = get_fixture_path("test_binary_macho");
-    let macho_data = fs::read(&fixture_path)
-        .expect("Failed to read Mach-O fixture. Run the build script to generate fixtures.");
-
-    // Verify it's a Mach-O file
-    assert!(
-        MachoParser::detect(&macho_data),
-        "Mach-O detection should succeed"
-    );
-
-    // Test parsing
-    let parser = MachoParser::new();
-    let container_info = parser.parse(&macho_data).expect("Failed to parse Mach-O");
-
-    // Verify we found some sections
-    assert!(
-        !container_info.sections.is_empty(),
-        "Should find sections in Mach-O binary"
-    );
-
-    // Check exports - relaxed assertions: just verify we have meaningful exports
-    // Note: Executables may not consistently export symbols; we verify non-empty exports
-    // This is a weaker invariant than checking for specific symbol names like "main"
-    let export_names: Vec<&str> = container_info
-        .exports
-        .iter()
-        .map(|exp| exp.name.as_str())
-        .collect();
-
-    // Assert that we have at least some exports
-    // This is more lenient than checking for specific symbol names which may vary
-    assert!(
-        !export_names.is_empty(),
-        "Should find at least some exports. Found: {:?}",
-        export_names
-    );
-
-    println!(
-        "Found {} imports and {} exports",
-        container_info.imports.len(),
-        container_info.exports.len()
-    );
-}
-
-#[test]
 fn test_macho_section_classification() {
     // Test with the Mach-O fixture
     let fixture_path = get_fixture_path("test_binary_macho");

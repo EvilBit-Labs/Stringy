@@ -211,7 +211,7 @@ println!("Detected format: {:?}", format);
 
 ### ExtractionConfig
 
-Configuration options for string extraction. The struct has 18 fields with sensible defaults.
+Configuration options for string extraction. The struct has 19 fields with sensible defaults.
 
 ```text
 pub struct ExtractionConfig {
@@ -228,6 +228,10 @@ pub struct ExtractionConfig {
     pub section_priority: Vec<SectionType>,
     /// Whether to include import/export names (default: true)
     pub include_symbols: bool,
+    /// Whether to include the names of symbols the binary defines but does
+    /// not export (default: false). Mach-O only, and only when
+    /// `include_symbols` is on.
+    pub include_local_symbols: bool,
     /// Minimum length for ASCII strings (default: 1)
     pub min_ascii_length: usize,
     /// Minimum length for UTF-16 strings (default: 1)
@@ -267,6 +271,7 @@ impl Default for ExtractionConfig {
                 SectionType::Resources,
             ],
             include_symbols: true,
+            include_local_symbols: false,
             min_ascii_length: 1,
             min_wide_length: 1,
             enabled_encodings: vec![Encoding::Ascii, Encoding::Utf8],
@@ -370,6 +375,12 @@ pub struct ContainerInfo {
     pub exports: Vec<ExportInfo>,
     /// Resource metadata (PE format only)
     pub resources: Option<Vec<ResourceMetadata>>,
+    /// Addresses that relocated data pointers point at, in the unit of `FoundString::rva`
+    pub relocation_targets: Vec<u64>,
+    /// Addresses that address-forming instructions produce, in the same unit
+    pub code_reference_targets: Vec<u64>,
+    /// Symbols the binary defines but does not export (Mach-O only)
+    pub local_symbols: Vec<LocalSymbolInfo>,
 }
 ```
 

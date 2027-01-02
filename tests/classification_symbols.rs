@@ -10,7 +10,8 @@ use std::fs;
 use stringy::classification::{ImportClassifier, SymbolDemangler, extract_symbol_strings};
 use stringy::container::{ContainerParser, ElfParser, MachoParser, PeParser};
 use stringy::types::{
-    BinaryFormat, ExportInfo, FoundString, ImportInfo, SectionInfo, SectionType, StringSource, Tag,
+    BinaryFormat, ExportInfo, FoundString, ImportInfo, LocalSymbolInfo, SectionInfo, SectionType,
+    StringSource, Tag,
 };
 
 fn get_fixture_path(name: &str) -> std::path::PathBuf {
@@ -195,6 +196,26 @@ fn entry_point_exports_gain_entry_point_tag() {
 }
 
 // --- Section names (R8) ------------------------------------------------------
+
+#[test]
+fn test_process_local_symbols_untagged_rows_with_their_address() {
+    let locals = [
+        LocalSymbolInfo::new("_helper".to_string(), Some(0x1000)),
+        LocalSymbolInfo::new("_state".to_string(), None).with_address(0),
+        LocalSymbolInfo::new("_alias".to_string(), None),
+    ];
+
+    let rows = ImportClassifier::new().process_local_symbols(&locals);
+
+    assert_eq!(rows.len(), 3);
+    for (row, local) in rows.iter().zip(&locals) {
+        assert_eq!(row.text, local.name);
+        assert_eq!(row.source, StringSource::LocalSymbol);
+        assert!(row.tags.is_empty());
+        assert_eq!(row.rva, local.address);
+        assert_eq!(row.offset, 0);
+    }
+}
 
 #[test]
 fn section_names_emit_as_section_name_source() {

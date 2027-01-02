@@ -62,6 +62,7 @@ Container parsers assign weights (1.0-10.0) based on string likelihood. Higher =
 | `--debug`          |       | bool                  | Conflicts with `--raw`                                                                                                                                                         |
 | `--skip-dwarf`     |       | bool                  | Turns off DWARF debug info reading (ELF); works with `--raw`                                                                                                                   |
 | `--max-dwarf-size` |       | `Option<usize>`       | Megabytes of DWARF reading work, default 100; custom parser enforces >= 1; works with `--raw`                                                                                  |
+| `--local-symbols`  |       | bool                  | Adds names of symbols a Mach-O file defines but does not export (source `LocalSymbol`, no `export`/`import` tag); no effect on other formats; works with `--raw`               |
 
 ## Development Commands
 

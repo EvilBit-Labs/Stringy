@@ -160,15 +160,22 @@ struct Cli {
     #[arg(long)]
     skip_dwarf: bool,
 
+    /// Also list the names of symbols a Mach-O file defines but does not export
+    #[arg(long)]
+    local_symbols: bool,
+
     /// Stop reading DWARF debug info after about this many megabytes of work [default: 100]
     #[arg(long = "max-dwarf-size", value_name = "MB", value_parser = parse_positive_usize)]
     max_dwarf_size: Option<usize>,
 }
 
 impl Cli {
-    /// Extraction settings from `--min-len`, `--skip-dwarf` and `--max-dwarf-size`.
+    /// Extraction settings from `--min-len`, `--skip-dwarf`, `--local-symbols`
+    /// and `--max-dwarf-size`.
     fn extraction_config(&self) -> ExtractionConfig {
-        let config = ExtractionConfig::default().with_read_dwarf(!self.skip_dwarf);
+        let config = ExtractionConfig::default()
+            .with_read_dwarf(!self.skip_dwarf)
+            .with_include_local_symbols(self.local_symbols);
         let config = match self.min_len {
             Some(n) => config.with_min_length(n),
             None => config,
@@ -381,6 +388,15 @@ mod tests {
         let config = cli.extraction_config();
         assert!(!config.read_dwarf);
         assert_eq!(config.max_dwarf_bytes, 3 * 1024 * 1024);
+    }
+
+    #[test]
+    fn test_extraction_config_carries_the_local_symbols_flag() {
+        let default = Cli::parse_from(["stringy", "f"]).extraction_config();
+        assert!(!default.include_local_symbols);
+
+        let config = Cli::parse_from(["stringy", "f", "--local-symbols"]).extraction_config();
+        assert!(config.include_local_symbols);
     }
 
     #[test]

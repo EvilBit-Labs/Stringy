@@ -65,7 +65,7 @@ Each JSON object contains:
 | `score`         | number         | Internal relevance score                                                                                                                                                                                                 |
 | `display_score` | number or null | Display score (0-100 band-mapped); only present with `--debug`                                                                                                                                                           |
 | `confidence`    | number         | Confidence score from noise filtering (0.0-1.0)                                                                                                                                                                          |
-| `source`        | string         | Source type: `SectionData`, `ImportName`, `ExportName`, `ResourceString`, `DebugInfo`, etc.                                                                                                                              |
+| `source`        | string         | Source type: `SectionData`, `ImportName`, `ExportName`, `ResourceString`, `DebugInfo`, `LocalSymbol`, etc.                                                                                                               |
 
 ### Debug Fields
 
