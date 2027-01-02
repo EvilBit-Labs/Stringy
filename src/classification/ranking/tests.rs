@@ -327,6 +327,7 @@ fn test_calculate_score_toolchain_path_is_demoted() {
     let paths = [
         "/home/u/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
         "/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
+        "/opt/ch/registry/src/index.crates.io-1949cf8c6b5b557f/a-1.0/src/lib.rs",
         r"C:\Users\u\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\a-1.0\src\lib.rs",
         "/home/u/.cargo/git/checkouts/a-0123456789abcdef/0123456/src/lib.rs",
         "/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library/core/src/fmt/mod.rs",

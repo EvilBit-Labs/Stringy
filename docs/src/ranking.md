@@ -51,7 +51,7 @@ Strings with multiple semantic tags receive additional (diminishing) bonuses for
 
 Rows read from ELF debug info come from a low-weight section, so on their own they rank below program strings. Two tags set them apart:
 
-- `build-info` marks the compiler identification, the build directory and each compilation unit's main source file. It carries a boost of 1100, more than the best data-section weight (1000), so these few rows rank at or near the top. The lowest build fact scores 1160 (its section score of 60 plus the boost), so a data-section string passes one only when its own tag and reference boosts add up to more than 160. A debug build of a large program has one main source file per compilation unit, which can be hundreds of rows.
+- `build-info` marks the compiler identification, the build directory and each compilation unit's main source file. It carries a boost of 1100, more than the best data-section weight (1000), so these few rows rank at or near the top. Outside [toolchain paths](#toolchain-paths), the lowest build fact scores 1160 (its section score of 60 plus the boost), so a data-section string passes one only when its own tag and reference boosts add up to more than 160. A debug build of a large program has one main source file per compilation unit, which can be hundreds of rows.
 - `debug-symbol` marks the names of functions, variables and types. It carries no boost. There can be thousands of them, and they stay below tagged and untagged data-section strings.
 
 A source path that is not a unit's main file carries only `filepath` and ranks with the low rows. A unit or build directory that belongs to a dependency or to the standard library is ranked low too; see [Toolchain Paths](#toolchain-paths).
@@ -65,7 +65,7 @@ A Rust binary carries the source paths of its dependencies and of the standard l
 - a cargo registry or git checkout (`cargo/registry/src/`, `registry/src/index.crates.io-`, `cargo/git/checkouts/`)
 - the standard library or its dependencies (`/rustc/<commit hash>`, `/rust/deps/`, `lib/rustlib/src/rust/`)
 
-Either path separator is accepted. A string found by scanning must also end in `.rs`; a path read from debug info need not, so build directories and compilation unit names count.
+Either path separator is accepted. The string must also end in `.rs`, except on a `build-info` row, whose build directories and compilation unit names count too.
 
 Such a string scores 20 minus any noise penalty: its section weight, tag boosts and referenced boost do not apply, including the `build-info` boost. The row is still listed and keeps its tags. Your program's own paths are not affected.
 

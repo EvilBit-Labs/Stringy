@@ -19,9 +19,10 @@
 //! ```
 //!
 //! A file path into a Rust dependency or the standard library (cargo registry
-//! or git checkout, `/rustc/<hash>`, `/rust/deps`, rust-src) is boilerplate:
-//! it scores the default section weight with no semantic boost, whatever its
-//! section, tags or references, so it stays listed but ranks low.
+//! or git checkout, `/rustc/<hash>`, `/rust/deps`, rust-src) is boilerplate
+//! when it ends in `.rs` or was read from debug info (`build-info`): it scores
+//! the default section weight with no semantic boost, whatever its section,
+//! other tags or references, so it stays listed but ranks low.
 //!
 //! ## Usage Example
 //!
@@ -65,7 +66,6 @@ use crate::types::{FoundString, SectionInfo, SectionType, Tag};
 
 mod toolchain;
 
-/// Base score of a string with no known section, and of toolchain boilerplate.
 const DEFAULT_SECTION_SCORE: i32 = 20;
 
 /// Score added to a string that evidence in the binary points at.
@@ -75,7 +75,7 @@ const REFERENCED_BOOST: i32 = 50;
 /// data-section base score (100 x 10.0), so the few rows naming the compiler,
 /// build directory, and main source files rank at or near the top even though
 /// they come from a low-weight debug section. A data-section row with several
-/// boosted tags can still score higher.
+/// boosted tags can still score higher. Toolchain paths do not get it.
 const BUILD_INFO_BOOST: i32 = 1100;
 
 /// Configuration for the `RankingEngine` scoring algorithm.
@@ -254,7 +254,7 @@ impl RankingEngine {
     ///   the semantic boost.
     /// - Replaces the section score with 20 and drops the semantic boost for a
     ///   `filepath` string that points into a Rust dependency or the standard
-    ///   library, including a `build-info` row from debug info.
+    ///   library and either ends in `.rs` or is a `build-info` row.
     /// - Subtracts a noise penalty based on `FoundString::confidence`.
     ///
     /// The resulting value is written to `found_string.score`. If the engine
